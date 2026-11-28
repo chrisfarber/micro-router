@@ -3,22 +3,16 @@ import type { ValidData, DataSegment, Segment } from "./definitions";
 import { make } from "./util";
 
 /* @__NO_SIDE_EFFECTS__ */
-export const dataSegment = <
-  Repr extends string,
-  Data extends ValidData,
-  Optional extends boolean = false,
->(opts: {
+export const dataSegment = <Repr extends string, Data extends ValidData>(opts: {
   repr: Repr;
   captures?: number;
-  optional?: Optional;
   codec: Codec<Data>;
-}): DataSegment<Repr, Data, Optional> =>
+}): DataSegment<Repr, Data> =>
   make({
     type: "data",
     repr: opts.repr,
     captures: opts.captures ?? 1,
     codec: opts.codec,
-    optional: (opts.optional ?? false) as Optional,
   });
 
 /**
@@ -26,8 +20,7 @@ export const dataSegment = <
  */
 /* @__NO_SIDE_EFFECTS__ */
 export const optional = <Repr extends string, T extends ValidData>(
-  segment: Segment<Repr, T, boolean>,
-): Segment<Repr, T, true> => ({
+  segment: Segment<Repr, T>,
+): Segment<Repr, T> => ({
   ...segment,
-  optional: true,
 });

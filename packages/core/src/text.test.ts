@@ -8,7 +8,6 @@ describe("textSegments", () => {
     expect(hello).toEqual({
       type: "text",
       captures: 0,
-      optional: false,
       repr: "hello",
       text: "hello",
       caseSensitive: false,
@@ -20,13 +19,12 @@ describe("textSegments", () => {
     expect(segments.map(s => s.text)).toEqual(["hello", "there"]);
   });
 
-  it("accepts caseSensitive and optional", () => {
+  it("accepts caseSensitive", () => {
     const [hello, there] = textSegments("hello/there", {
       caseSensitive: true,
-      optional: true,
     });
     for (const segment of [hello, there]) {
-      expect(segment).toMatchObject({ caseSensitive: true, optional: true });
+      expect(segment).toMatchObject({ caseSensitive: true });
     }
   });
 });

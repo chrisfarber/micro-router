@@ -39,7 +39,7 @@ export const matchNumber: Codec<number> = codec<number>(
 /* @__NO_SIDE_EFFECTS__ */
 export const number = <K extends string>(
   key: K,
-): DataSegment<`:${K}${TypeIndicator<"number">}`, Keyed<K, number>, false> =>
+): DataSegment<`:${K}${TypeIndicator<"number">}`, Keyed<K, number>> =>
   dataSegment({
     repr: `:${key}[number]`,
     codec: keyBy(key, matchNumber),

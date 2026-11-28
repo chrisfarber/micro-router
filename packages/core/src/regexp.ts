@@ -43,8 +43,7 @@ export type RegexpCodecOptions<T> = RegexpOptions & {
 
 type RegexpSegment<K extends string, T> = DataSegment<
   `:${K}${TypeIndicator<"regexp">}`,
-  Keyed<K, T>,
-  false
+  Keyed<K, T>
 >;
 
 /**
@@ -76,7 +75,7 @@ export function regexp(
   key: string,
   regexp: RegExp,
   options?: Partial<RegexpCodecOptions<unknown>>,
-): DataSegment<any, any, false> {
+): DataSegment<any, any> {
   if (regexp.global || regexp.sticky) {
     throw new Error(
       `regexp() does not support the "g" or "y" flags: ${String(regexp)}`,

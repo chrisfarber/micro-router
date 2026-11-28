@@ -86,4 +86,14 @@ describe("matchNumber", () => {
       expect([text, matchNumber.decode(text)]).toEqual([text, { ok: false }]);
     }
   });
+
+  it("rejects long non-numeric segments in linear time", () => {
+    const digits = "1".repeat(50_000);
+    const start = performance.now();
+    for (const text of [`${digits}x`, `${digits}e`, `${digits}e1x`]) {
+      expect(matchNumber.decode(text)).toEqual({ ok: false });
+    }
+    // The previous regexp took over a second per input here.
+    expect(performance.now() - start).toBeLessThan(100);
+  });
 });

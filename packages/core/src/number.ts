@@ -6,7 +6,9 @@ import { type Keyed } from "./util";
 
 // Accepts every string that `Number.prototype.toString()` yields for a
 // finite number, e.g. "-4.2", ".5", or "1e+21".
-const numberRegexp = /^-?(?:\d+\.?\d*|\.\d+)(?:e[+-]?\d+)?$/i;
+// The fraction is grouped with its dot so that a run of digits has exactly one
+// way to match; `\d+\.?\d*` backtracks quadratically on inputs like "1111x".
+const numberRegexp = /^-?(?:\d+(?:\.\d*)?|\.\d+)(?:e[+-]?\d+)?$/i;
 
 /**
  * A codec that parses an entire path segment as a finite base 10 number.

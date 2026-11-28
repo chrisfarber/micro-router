@@ -12,6 +12,17 @@
   },
   "ignorePatterns": ["**/node_modules", "**/dist"],
   "rules": {
+    "no-restricted-properties": [
+      "error",
+      {
+        "property": "toLocaleLowerCase",
+        "message": "Matching must not depend on the runtime's locale. Use toLowerCase()."
+      },
+      {
+        "property": "toLocaleUpperCase",
+        "message": "Matching must not depend on the runtime's locale. Use toUpperCase()."
+      }
+    ],
     "constructor-super": "error",
     "for-direction": "error",
     "getter-return": "error",

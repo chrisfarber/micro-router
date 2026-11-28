@@ -78,9 +78,9 @@ export const textEnum = <K extends string, const Opts extends string[]>(opts: {
     decode = (str): DecodeResult<string> =>
       optionSet.has(str) ? { ok: true, data: str } : { ok: false };
   } else {
-    const optionSet = new Map(options.map(o => [o.toLocaleLowerCase(), o]));
+    const optionSet = new Map(options.map(o => [o.toLowerCase(), o]));
     decode = (str: string): DecodeResult<Opts[number]> => {
-      const res = optionSet.get(str.toLocaleLowerCase());
+      const res = optionSet.get(str.toLowerCase());
       if (res) {
         return { ok: true, data: res };
       }
@@ -95,7 +95,7 @@ export const textEnum = <K extends string, const Opts extends string[]>(opts: {
 };
 
 export const caseInsensitiveEqual = (l: string, r: string): boolean =>
-  l.toLocaleLowerCase() === r.toLocaleLowerCase();
+  l.toLowerCase() === r.toLowerCase();
 
 export const textEqual = (
   l: string,

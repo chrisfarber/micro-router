@@ -1,5 +1,5 @@
 import type { Codec } from "./codec";
-import type { ValidData, DataSegment, Segment } from "./definitions";
+import type { ValidData, DataSegment } from "./definitions";
 import { make } from "./util";
 
 /* @__NO_SIDE_EFFECTS__ */
@@ -14,13 +14,3 @@ export const dataSegment = <Repr extends string, Data extends ValidData>(opts: {
     captures: opts.captures ?? 1,
     codec: opts.codec,
   });
-
-/**
- * Derive an optional segment from the provided segment.
- */
-/* @__NO_SIDE_EFFECTS__ */
-export const optional = <Repr extends string, T extends ValidData>(
-  segment: Segment<Repr, T>,
-): Segment<Repr, T> => ({
-  ...segment,
-});

@@ -5,6 +5,10 @@ export type {
   ConstPath,
   ParametricPath,
   DataOfPath,
+  DataArgs,
+  Optional,
+  Part,
+  Variant,
   Segment,
   TextSegment,
   DataSegment,
@@ -22,6 +26,7 @@ export type { LeadingSlash, StripLeadingSlash } from "./util";
 
 export { path } from "./path";
 export { dataSegment } from "./segment";
+export { optional } from "./optional";
 export {
   textSegments,
   textEnum,

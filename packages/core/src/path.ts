@@ -5,9 +5,11 @@ import type {
   ValidData,
 } from "./definitions";
 import {
+  decodeDataSegment,
   decodePath,
   decodeRest,
   decodeSegment,
+  encodeDataSegment,
   encodeSegment,
 } from "./encoding";
 import type { DecodeResult } from "./prism";
@@ -104,7 +106,7 @@ const makeSegments = (
         break;
       }
       case "data": {
-        out += `/${encodeSegment(segment.codec.encode(data))}`;
+        out += `/${encodeDataSegment(segment.codec.encode(data))}`;
         break;
       }
       default:
@@ -149,7 +151,7 @@ const matchPath = <P extends Path>(
         break;
       }
       case "data": {
-        const text = encoded ? decodeSegment(part) : part;
+        const text = decodeDataSegment(part, encoded);
         if (text === null) {
           return { ok: false };
         }

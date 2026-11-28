@@ -83,3 +83,39 @@ const needsEncoding = /[^A-Za-z0-9\-_.!~*'()]/;
  */
 export const encodeSegment = (text: string): string =>
   needsEncoding.test(text) ? encodeURIComponent(text) : text;
+
+/**
+ * Data values that percent-encoding can't make safe as a path segment: an
+ * empty segment collapses into its neighbors (a leading one even turns the
+ * path into a protocol-relative URL like `//host`), and the URL standard
+ * resolves `.`, `..` and their percent-encoded forms (`%2E`, `.%2E`, ...) as
+ * dot-segments.
+ *
+ * They're written as tokens that start with a raw `,` instead. Since
+ * `encodeSegment` always escapes `,` as `%2C`, and neither the URL parser nor
+ * `decodePath` decodes that escape, no other value can produce these tokens.
+ */
+export const encodeDataSegment = (text: string): string =>
+  text === "" || text === "." || text === ".."
+    ? `,${text}`
+    : encodeSegment(text);
+
+/**
+ * The data value written as `segment` by `encodeDataSegment`, if `segment` is
+ * one of its tokens.
+ */
+export const decodeDataToken = (segment: string): string | undefined =>
+  segment === "," || segment === ",." || segment === ",.."
+    ? segment.slice(1)
+    : undefined;
+
+/**
+ * Stage 2 for a data segment: like `decodeSegment`, but also reverses the
+ * tokens written by `encodeDataSegment`. `encoded` is whether the path
+ * contained any escapes.
+ */
+export const decodeDataSegment = (
+  segment: string,
+  encoded: boolean,
+): string | null =>
+  decodeDataToken(segment) ?? (encoded ? decodeSegment(segment) : segment);

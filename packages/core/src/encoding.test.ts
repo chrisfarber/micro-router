@@ -60,6 +60,14 @@ describe("percent-encoding in paths", () => {
     "%25",
     "a&b=c",
     "日本語",
+    "",
+    ".",
+    "..",
+    ",",
+    ",.",
+    ",..",
+    "...",
+    ".a",
   ];
 
   it("round trips data that needs encoding", () => {
@@ -85,6 +93,27 @@ describe("percent-encoding in paths", () => {
       ok: true,
       data: { name: "a/b" },
     });
+  });
+
+  it("can't change the structure of the URL", () => {
+    const Edit = path("users", string("id"), "edit");
+    const Pages = path(string("org"), string("page"));
+    const base = "https://app.test/base/";
+    for (const id of ["", ".", ".."]) {
+      const made = Edit.make({ id });
+      expect([id, made]).toEqual([id, `/users/,${id}/edit`]);
+      expect([id, new URL(made, base).pathname]).toEqual([id, made]);
+    }
+    const made = Pages.make({ org: "", page: "evil.example" });
+    expect(made).toEqual("/,/evil.example");
+    expect(new URL(made, base).host).toEqual("app.test");
+  });
+
+  it("keeps a literal comma distinct from the tokens", () => {
+    expect(File.make({ name: "," })).toEqual("/files/%2C");
+    expect(File.match("/files/%2C")).toMatchObject({ data: { name: "," } });
+    expect(File.match("/files/,")).toMatchObject({ data: { name: "" } });
+    expect(File.match("/files/,a")).toMatchObject({ data: { name: ",a" } });
   });
 
   it("decodes a literal % only once", () => {

@@ -7,7 +7,12 @@ import type {
   Path,
   ValidData,
 } from "./definitions";
-import { decodePath, decodeRest, decodeSegment } from "./encoding";
+import {
+  decodeDataToken,
+  decodePath,
+  decodeRest,
+  decodeSegment,
+} from "./encoding";
 import type { DecodeResult } from "./prism";
 
 export type RouteHandler<P extends Path = Path, R = unknown> = (
@@ -276,16 +281,14 @@ class Dispatcher {
     }
     const dataChild = node.data;
     if (dataChild.length === 0) return;
-    if (encoded) {
-      uriDecoded ??= decodeSegment(input);
-      if (uriDecoded === null) return;
-    } else {
-      uriDecoded = input;
-    }
+    const text =
+      decodeDataToken(input) ??
+      (encoded ? (uriDecoded ??= decodeSegment(input)) : input);
+    if (text === null) return;
     for (let i = 0; i < dataChild.length; i++) {
       const child = dataChild[i];
       if (!child) continue;
-      const decoded: DecodeResult<ValidData> = child.codec.decode(uriDecoded);
+      const decoded: DecodeResult<ValidData> = child.codec.decode(text);
       if (decoded.ok) {
         this.dataStack[depth] = decoded.data;
         this.dispatch(child.node, next, end + 1, end, depth + 1);

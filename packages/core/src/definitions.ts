@@ -58,7 +58,6 @@ interface SegmentBase<
   Type extends string,
   Repr extends string,
   Data extends ValidData,
-  Optional extends boolean,
 > {
   /**
    * The type of the segment
@@ -70,17 +69,16 @@ interface SegmentBase<
    */
   readonly captures: number;
 
-  readonly optional: Optional;
-
   readonly repr: Repr;
 
   _data: Data;
 }
 
-export interface TextSegment<
-  Text extends string,
-  Optional extends boolean,
-> extends SegmentBase<"text", Text, null, Optional> {
+export interface TextSegment<Text extends string> extends SegmentBase<
+  "text",
+  Text,
+  null
+> {
   text: Text;
   caseSensitive?: boolean;
 }
@@ -88,16 +86,13 @@ export interface TextSegment<
 export interface DataSegment<
   Repr extends string,
   Data extends ValidData,
-  Optional extends boolean,
-> extends SegmentBase<"data", Repr, Data, Optional> {
+> extends SegmentBase<"data", Repr, Data> {
   codec: Codec<Data>;
 }
 
-export type Segment<
-  Repr extends string = string,
-  T extends ValidData = any,
-  Optional extends boolean = any,
-> = TextSegment<Repr, Optional> | DataSegment<Repr, T, Optional>;
+export type Segment<Repr extends string = string, T extends ValidData = any> =
+  | TextSegment<Repr>
+  | DataSegment<Repr, T>;
 
 export type DataOfPath<P extends Path> = P["_data"];
 export type ReadableRepresentationOfPath<P extends Path> = P["repr"];

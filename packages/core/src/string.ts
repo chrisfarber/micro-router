@@ -10,7 +10,7 @@ import { type Keyed } from "./util";
 /* @__NO_SIDE_EFFECTS__ */
 export const string = <K extends string>(
   key: K,
-): DataSegment<`:${K}`, Keyed<K, string>, false> =>
+): DataSegment<`:${K}`, Keyed<K, string>> =>
   dataSegment({
     repr: `:${key}`,
     codec: codec(

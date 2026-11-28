@@ -6,49 +6,35 @@ import { make, type Join, type Keyed } from "./util";
 
 type SplitText<
   S extends string,
-  Optional extends boolean,
-  Acc extends TextSegment<string, Optional>[] = [],
+  Acc extends TextSegment<string>[] = [],
 > = S extends `${infer L}/${infer R}`
-  ? SplitText<
-      R,
-      Optional,
-      L extends "" ? Acc : [...Acc, TextSegment<L, Optional>]
-    >
+  ? SplitText<R, L extends "" ? Acc : [...Acc, TextSegment<L>]>
   : S extends ""
     ? Acc
-    : [...Acc, TextSegment<S, Optional>];
+    : [...Acc, TextSegment<S>];
 
-export type TextSegments<
-  S extends string,
-  Optional extends boolean = false,
-> = SplitText<S, Optional>;
+export type TextSegments<S extends string> = SplitText<S>;
 
-export type TextSegmentsOptions<Optional extends boolean = false> = {
+export type TextSegmentsOptions = {
   caseSensitive?: boolean;
-  optional?: Optional;
 };
 
 /**
  * Build text segments from a literal string.
  */
 /* @__NO_SIDE_EFFECTS__ */
-export const textSegments = <
-  Text extends string,
-  Optional extends boolean = false,
->(
+export const textSegments = <Text extends string>(
   text: Text,
-  options?: TextSegmentsOptions<Optional>,
-): TextSegments<Text, Optional> => {
+  options?: TextSegmentsOptions,
+): TextSegments<Text> => {
   const caseSensitive = options?.caseSensitive ?? false;
-  const optional = (options?.optional ?? false) as Optional;
-  const out: TextSegment<string, Optional>[] = [];
+  const out: TextSegment<string>[] = [];
   for (const segment of text.split("/")) {
     if (segment) {
       out.push(
         make({
           type: "text",
           captures: 0,
-          optional,
           repr: segment,
           text: segment,
           caseSensitive,
@@ -56,7 +42,7 @@ export const textSegments = <
       );
     }
   }
-  return out as TextSegments<Text, Optional>;
+  return out as TextSegments<Text>;
 };
 
 type TextEnumRepr<
@@ -69,7 +55,7 @@ export const textEnum = <K extends string, const Opts extends string[]>(opts: {
   key: K;
   options: Opts;
   caseSensitive?: boolean;
-}): DataSegment<TextEnumRepr<K, Opts>, Keyed<K, Opts[number]>, false> => {
+}): DataSegment<TextEnumRepr<K, Opts>, Keyed<K, Opts[number]>> => {
   const { key, caseSensitive, options } = opts;
   let decode: (str: string) => DecodeResult<Opts[number]>;
   const encode = (str: string) => str;

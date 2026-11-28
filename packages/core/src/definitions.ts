@@ -22,15 +22,52 @@ export type MergeDatas<Ds extends ValidData[]> = Ds extends []
     ? MergeDatas<[MergeData<D, D2>, ...Rest]>
     : Ds[0];
 
+/** The arguments for a path's data, which can be omitted if it's all optional */
+export type DataArgs<Data> =
+  Record<never, never> extends Data ? [data?: Data] : [data: Data];
+
 export interface Path<
   Pathname extends string = string,
   Data extends ValidData = any,
 > {
   readonly repr: Pathname;
-  readonly segments: Segment[];
-  readonly make: (data: Data) => string;
+  readonly parts: Part[];
+  /** Every variant of the path, best first. */
+  readonly variants: readonly Variant[];
+  readonly make: (...args: DataArgs<Data>) => string;
   readonly match: (str: string) => MatchResult<Data>;
   readonly _data: Data;
+}
+
+export type Part = Segment | Optional;
+
+/**
+ * One of the possible combinations of a path's optional groups. A path without
+ * groups has a single variant.
+ */
+export interface Variant {
+  /** The segments this variant must match, in order. */
+  readonly segments: Segment[];
+  /**
+   * For each segment, the key of the group that it's in, or `null` if it isn't
+   * in one. This is `null` as a whole if the path has no groups at all.
+   */
+  readonly groups: (string | null)[] | null;
+  /** The number of dynamic data captures in this variant's segments. */
+  readonly captures: number;
+}
+
+/** A group of segments that are either all present, or all missing. */
+export interface Optional<
+  K extends string = string,
+  Repr extends string = string,
+  Data extends ValidData = any,
+> {
+  readonly type: "optional";
+  readonly key: K;
+  readonly segments: Segment[];
+  readonly repr: Repr;
+  _data: Data;
 }
 
 interface SegmentBase<
@@ -48,8 +85,10 @@ interface SegmentBase<
    */
   readonly captures: number;
 
+  /** The human readable representation of the segment, without slashes */
   readonly repr: Repr;
 
+  /** The data extracted by the segment */
   _data: Data;
 }
 

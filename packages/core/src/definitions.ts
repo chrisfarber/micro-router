@@ -31,27 +31,6 @@ export interface Path<
   readonly make: (data: Data) => string;
   readonly match: (str: string) => MatchResult<Data>;
   readonly _data: Data;
-
-  /**
-   * The number of dynamic data captures in this path pattern.
-   *
-   * Static paths have 0 captures (e.g., `path("/message/inbox")`)
-   * Dynamic paths have 1+ captures (e.g., `path("/users", string("id"))` has 1)
-   *
-   * This is useful for route specificity comparison:
-   * When multiple routes match the same input and consume the same text,
-   * the route with fewer captures should be preferred as it is more specific.
-   *
-   * @example
-   * ```typescript
-   * const InboxPath = path("/message/inbox");        // captures: 0
-   * const MessagePath = path("/message", string("id")); // captures: 1
-   *
-   * // Both match "/message/inbox", but `InboxPath` should win
-   * // because it has fewer captures
-   * ```
-   */
-  readonly captures: number;
 }
 
 interface SegmentBase<

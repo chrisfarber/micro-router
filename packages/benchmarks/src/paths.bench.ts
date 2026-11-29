@@ -86,7 +86,8 @@ for (const name of routeNames) {
     exact: true,
     rest: [],
     data,
-    captures: p.captures,
+    // every capture in these routes has its own key
+    captures: Object.keys(data ?? {}).length,
   });
   // Each path's data type is specific to it; the assertions above check that
   // the data belongs to this path.

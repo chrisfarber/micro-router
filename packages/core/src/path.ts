@@ -59,7 +59,6 @@ export const path = <const Inputs extends PathInputs>(
   ...parts: Inputs
 ): Path<Build<Inputs>["repr"], Build<Inputs>["data"]> => {
   let path = "";
-  let captures = 0;
   const segments: Segment[] = parts.flatMap(input => {
     if (typeof input === "string") {
       return textSegments(input);
@@ -71,7 +70,6 @@ export const path = <const Inputs extends PathInputs>(
   });
   for (const segment of segments) {
     path = `${path}/${segment.repr}`;
-    captures += segment.captures;
   }
   if (!path) path = "/";
   const texts = segments.map(segment =>
@@ -79,7 +77,6 @@ export const path = <const Inputs extends PathInputs>(
   );
   const p: Path = make({
     repr: path,
-    captures,
     segments,
     make: data => makeSegments(segments, texts, data),
     match: str => matchPath(p, str),
@@ -126,7 +123,9 @@ const matchPath = <P extends Path>(
   const len = pathString.length;
   let pos = 0;
   let data: ValidData = null;
+  let captures = 0;
   for (const segment of path.segments) {
+    captures += segment.captures;
     while (pos < len && pathString[pos] === "/") pos++;
     if (pos >= len) {
       return { ok: false };
@@ -177,6 +176,6 @@ const matchPath = <P extends Path>(
     data,
     exact: rest.length === 0,
     rest,
-    captures: path.captures,
+    captures,
   };
 };

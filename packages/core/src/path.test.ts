@@ -9,7 +9,6 @@ import type { DataOfPath, Path } from "./definitions";
 describe("path", () => {
   it("builds a valid path", () => {
     const p = path("a/b", string("c"), string("d"));
-    expect(p.captures).toEqual(2);
     expect(p.repr).toEqual("/a/b/:c/:d");
   });
 
@@ -127,9 +126,13 @@ describe("Path.match()", () => {
 describe("make/match round trips", () => {
   const roundTrip = <P extends Path>(p: P, data: DataOfPath<P>) => {
     const made = p.make(data);
+    let captures = 0;
+    for (const segment of p.segments.flat()) {
+      captures += segment.captures;
+    }
     expect([made, p.match(made)]).toEqual([
       made,
-      { ok: true, data, exact: true, rest: [], captures: p.captures },
+      { ok: true, data, exact: true, rest: [], captures },
     ]);
     return made;
   };

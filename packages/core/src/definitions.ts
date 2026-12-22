@@ -1,6 +1,8 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
 
 import type { Codec } from "./codec";
+import type { MergeData as MergeDistinct } from "./path";
+import type { Search } from "./search";
 import type { Prettify } from "./util";
 
 /** Paths that do not emit any data emit null */
@@ -34,9 +36,36 @@ export interface Path<
   readonly parts: Part[];
   /** Every variant of the path, best first. */
   readonly variants: readonly Variant[];
+  /** The search params of the path, which paths composed from it don't have. */
+  readonly search: Search | null;
   readonly make: (...args: DataArgs<Data>) => string;
+  /**
+   * Match a pathname, which can be followed by a query string and a hash. Only
+   * the pathname decides whether it matches.
+   */
   readonly match: (str: string) => MatchResult<Data>;
   readonly _data: Data;
+}
+
+/**
+ * A path with search params, whose data is nested under `search`. `Data` is the
+ * data of the path on its own.
+ */
+export interface SearchPath<
+  Pathname extends string,
+  Data extends ValidData,
+  SearchData,
+> extends Omit<
+  Path<Pathname, Prettify<MergeDistinct<Data, { search: SearchData }>>>,
+  "make" | "search"
+> {
+  readonly search: Search<SearchData>;
+  readonly make: (...args: DataArgs<this["_input"]>) => string;
+  /** Every search param can be omitted when making a url. */
+  readonly _input: Prettify<
+    MergeDistinct<Data, { search?: Partial<SearchData> }>
+  >;
+  readonly _pathData: Data;
 }
 
 export type Part = Segment | Optional;
@@ -124,7 +153,12 @@ export type Segment<Repr extends string = string, T extends ValidData = any> =
   | TextSegment<Repr>
   | DataSegment<Repr, T>;
 
+/** The data from matching a path. */
 export type DataOfPath<P extends Path> = P["_data"];
+/** The data needed to make a path, where all of `search` is optional. */
+export type InputOfPath<P extends Path> = P extends { _input: infer Input }
+  ? Input
+  : P["_data"];
 export type ReadableRepresentationOfPath<P extends Path> = P["repr"];
 
 export type ConstPath<P extends string = string> = Path<P, NoData>;

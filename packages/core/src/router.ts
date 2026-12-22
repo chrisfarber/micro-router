@@ -15,6 +15,7 @@ import {
   decodeSegment,
 } from "./encoding";
 import type { DecodeResult } from "./prism";
+import { addSearch, pathnameEnd } from "./query";
 
 export type RouteHandler<P extends Path = Path, R = unknown> = (
   result: MatchSuccessForPath<P>,
@@ -163,35 +164,46 @@ class RouterBuilder {
   }
 
   dispatch(input: string): any {
-    const encoded = input.includes("%");
-    const path = encoded ? decodePath(input) : input;
+    const end = pathnameEnd(input);
+    const pathname = end < 0 ? input : input.slice(0, end);
+    const encoded = pathname.includes("%");
+    const path = encoded ? decodePath(pathname) : pathname;
     if (this.#static) {
-      const res = dispatchStatic(this.#static, path);
-      if (res !== notFound) return res;
+      const route = findStatic(this.#static, path);
+      if (route) {
+        // only text can be on the fast path, so none of the segments have data
+        const data = route.nestData ? route.nestData(noData) : null;
+        return route.handler(
+          addSearch(
+            route.path,
+            { ok: true, data, exact: true, rest: [], captures: 0 },
+            input,
+            end,
+          ),
+        );
+      }
     }
 
     const state = new Dispatcher(path, encoded);
     state.dispatch(this.#root, 0, 0, 0, 0);
     if (state.route) {
-      return state.route.handler(state.match());
+      const { path, handler } = state.route;
+      return handler(addSearch(path, state.match(), input, end));
     }
     return this.#defaultHandler(input);
   }
 }
 
-const notFound = /* @__PURE__ */ Symbol("notFound");
-
 const noData: readonly ValidData[] = [];
 
-const dispatchStatic = (routes: Map<string, Route>, input: string): unknown => {
+const findStatic = (
+  routes: Map<string, Route>,
+  input: string,
+): Route | undefined => {
   const len = input.length;
   const trailingSlash = len > 1 && input.charCodeAt(len - 1) === 47; /* / */
   const key = trailingSlash ? input.slice(0, -1) : input;
-  const route = routes.get(key);
-  if (!route) return notFound;
-  // only text can be on the fast path, so none of the segments have data
-  const data = route.nestData ? route.nestData(noData) : null;
-  return route.handler({ ok: true, data, exact: true, rest: [], captures: 0 });
+  return routes.get(key);
 };
 
 // When two routes consume the same input, an exact route beats a prefix route.
@@ -469,6 +481,9 @@ export type Router<
    * will throw an exception.
    *
    * Otherwise, `null` will be returned.
+   *
+   * A query string or hash after the pathname doesn't affect which path is
+   * chosen. The search params of the chosen path are included in its data.
    *
    * @param input The input string to match against registered paths
    */

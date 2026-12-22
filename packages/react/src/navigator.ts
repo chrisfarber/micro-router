@@ -1,4 +1,9 @@
-import type { ConstPath, DataArgs, InputOf, Target } from "@micro-router/core";
+import type {
+  ConstPath,
+  DataArgs,
+  InputOfPath,
+  Path,
+} from "@micro-router/core";
 import type { History, Location } from "@micro-router/history";
 
 /** @inline */
@@ -21,10 +26,10 @@ export interface INavigator {
   go(offset: number): void;
 
   push(path: string | ConstPath): void;
-  push<P extends Target>(path: P, ...params: DataArgs<InputOf<P>>): void;
+  push<P extends Path>(path: P, ...params: DataArgs<InputOfPath<P>>): void;
 
   replace(path: string | ConstPath): void;
-  replace<P extends Target>(path: P, ...params: DataArgs<InputOf<P>>): void;
+  replace<P extends Path>(path: P, ...params: DataArgs<InputOfPath<P>>): void;
 }
 
 const locationString = (l: Location): string => l.pathname + l.search + l.hash;
@@ -80,7 +85,7 @@ export class Navigator implements INavigator {
     this.history.go(offset);
   }
 
-  push(path: string | Target, params?: unknown): void {
+  push(path: string | Path, params?: unknown): void {
     const target = typeof path === "string" ? path : path.make(params || {});
     if (this.isCurrentLocation(target)) {
       // Going to the hash you're on doesn't add an entry, but a browser
@@ -109,7 +114,7 @@ export class Navigator implements INavigator {
     );
   }
 
-  replace(path: string | Target, params?: unknown): void {
+  replace(path: string | Path, params?: unknown): void {
     if (typeof path === "string") {
       this.history.replace(path);
     } else {

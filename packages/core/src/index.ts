@@ -4,7 +4,9 @@ export type {
   Path,
   ConstPath,
   ParametricPath,
+  SearchPath,
   DataOfPath,
+  InputOfPath,
   DataArgs,
   Optional,
   Part,
@@ -51,14 +53,6 @@ export {
   type Param,
   type ParamInputs,
 } from "./search";
-export {
-  url,
-  type Url,
-  type AnyUrl,
-  type Target,
-  type DataOf,
-  type InputOf,
-} from "./url";
 
 export { type Prism, prism, mapPrism, identityPrism, keyBy } from "./prism";
 

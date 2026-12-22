@@ -1,4 +1,4 @@
-import { type DataOfPath, type Path } from "@micro-router/core";
+import type { InputOf, Path, Target } from "@micro-router/core";
 import {
   useCallback,
   useMemo,
@@ -8,28 +8,30 @@ import {
   type Ref,
 } from "react";
 import { useNavigator } from "./provider";
+import { relevantLocation } from "./target";
 
-type PathFrom<P extends Path | string> = P extends Path
+type TargetFrom<P extends Target | string> = P extends Target
   ? P
   : Path<string, null>;
 
-type DataOf<P extends Path | string> = DataOfPath<PathFrom<P>>;
+type DataFor<P extends Target | string> = InputOf<TargetFrom<P>>;
 
 /**
  * Where a link goes: a path, or a string for a path without data. A path with
- * data requires its `data`, unless all of it is optional.
+ * data requires its `data`, unless all of it is optional. For a url, `data` can
+ * include `search`.
  */
-export type LinkTarget<P extends Path | string> = {
+export type LinkTarget<P extends Target | string> = {
   to: P;
   /** Replace the current history entry instead of pushing a new one. */
   replace?: boolean;
-} & (DataOf<P> extends null
+} & (DataFor<P> extends null
   ? { data?: null }
-  : Record<never, never> extends DataOf<P>
-    ? { data?: DataOf<P> }
-    : { data: DataOf<P> });
+  : Record<never, never> extends DataFor<P>
+    ? { data?: DataFor<P> }
+    : { data: DataFor<P> });
 
-export type LinkProps<P extends Path | string> = Omit<
+export type LinkProps<P extends Target | string> = Omit<
   AnchorHTMLAttributes<HTMLAnchorElement>,
   "href"
 > & { ref?: Ref<HTMLAnchorElement> } & LinkTarget<P>;
@@ -66,11 +68,11 @@ const leftToBrowser = (e: MouseEvent, href: string): boolean => {
  * or window, when the link goes to another origin, or when the anchor has a
  * `target` or `download` attribute.
  */
-export const useClientSideNavigation = <P extends Path | string>(
+export const useClientSideNavigation = <P extends Target | string>(
   target: LinkTarget<P>,
 ): ClientSideNavigation => {
   const { to, data, replace } = target as {
-    to: Path | string;
+    to: Target | string;
     data?: unknown;
     replace?: boolean;
   };
@@ -97,26 +99,27 @@ export const useClientSideNavigation = <P extends Path | string>(
 
 /**
  * Whether `href`, built from `to`, is the current page. Only the pathname is
- * compared, like routes. A path is matched against the location and rebuilt,
- * so that case, trailing slashes and encoding don't matter.
+ * compared, like routes, along with the search params of a url. A path or url
+ * is matched against the location and rebuilt, so that case, trailing slashes,
+ * encoding and unrelated search params don't matter.
  *
  * The snapshot is only this boolean, so a link re-renders when it becomes or
  * stops being current, and not on every navigation.
  */
-const useIsCurrent = (to: Path | string, href: string): boolean => {
+const useIsCurrent = (to: Target | string, href: string): boolean => {
   const nav = useNavigator();
   const subscribe = useCallback(
     (onChange: () => void) => nav.listen(onChange),
     [nav],
   );
   const isCurrent = useCallback(() => {
-    const { pathname } = nav.location;
     if (typeof to === "string") {
+      const { pathname } = nav.location;
       const base = new URL(pathname, window.location.origin);
       const url = new URL(to, base);
       return url.origin === base.origin && url.pathname === base.pathname;
     }
-    const match = to.match(pathname);
+    const match = to.match(relevantLocation(to, nav.location));
     return match.ok && match.exact && to.make(match.data) === href;
   }, [nav, to, href]);
   return useSyncExternalStore(subscribe, isCurrent);
@@ -139,7 +142,7 @@ const useIsCurrent = (to: Path | string, href: string): boolean => {
  * An `onClick` handler is called first, and can prevent the navigation with
  * `e.preventDefault()`.
  */
-export const Link = <P extends Path | string>(props: LinkProps<P>) => {
+export const Link = <P extends Target | string>(props: LinkProps<P>) => {
   const {
     to,
     data,
@@ -147,7 +150,7 @@ export const Link = <P extends Path | string>(props: LinkProps<P>) => {
     onClick,
     "aria-current": ariaCurrent,
     ...anchorProps
-  } = props as LinkProps<string> & { to: P; data?: DataOf<P> };
+  } = props as LinkProps<string> & { to: P; data?: DataFor<P> };
   const navigation = useClientSideNavigation({ to, data, replace });
   const current = useIsCurrent(to, navigation.href);
 

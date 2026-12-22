@@ -1,7 +1,11 @@
-import { codec } from "./codec";
+import { codec, type Codec } from "./codec";
 import { dataSegment } from "./segment";
 import type { DataSegment } from "./definitions";
+import { identityPrism } from "./prism";
 import { type Keyed } from "./util";
+
+/** A codec for any string, unchanged. */
+export const matchString: Codec<string> = identityPrism<string>();
 
 /**
  * Construct a path segment that matches any string and captures it

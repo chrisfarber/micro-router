@@ -27,8 +27,10 @@ export function Layout({ children }: LayoutProps) {
       <main className="app-main">{children}</main>
       <footer className="app-footer">
         <div className="location-display">
-          <span className="location-label">Current path:</span>
-          <code className="location-path">{location.pathname}</code>
+          <span className="location-label">Current location:</span>
+          <code className="location-path">
+            {location.pathname + location.search}
+          </code>
         </div>
       </footer>
     </div>

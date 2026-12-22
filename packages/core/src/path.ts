@@ -26,7 +26,7 @@ type PathInputs = PathInput[];
  * the other. The merged type then names the duplicate, so that using the
  * path's data is a type error that explains itself.
  */
-type MergeData<Acc, D> = D extends null
+export type MergeData<Acc, D> = D extends null
   ? Acc
   : Acc extends null
     ? D

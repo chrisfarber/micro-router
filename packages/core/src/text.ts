@@ -1,6 +1,6 @@
-import { codec } from "./codec";
+import { codec, type Codec } from "./codec";
 import type { DataSegment, TextSegment } from "./definitions";
-import { keyBy, type DecodeResult } from "./prism";
+import { keyBy } from "./prism";
 import { dataSegment } from "./segment";
 import { make, type Join, type Keyed } from "./util";
 
@@ -45,6 +45,28 @@ export const textSegments = <Text extends string>(
   return out as TextSegments<Text>;
 };
 
+/**
+ * A codec for one of a fixed set of strings. Unless `caseSensitive` is `true`,
+ * any casing of an option is decoded as the option.
+ */
+/* @__NO_SIDE_EFFECTS__ */
+export const matchEnum = <const Opts extends string[]>(
+  options: Opts,
+  { caseSensitive = false }: { caseSensitive?: boolean } = {},
+): Codec<Opts[number]> => {
+  const normalize = (str: string) => (caseSensitive ? str : str.toLowerCase());
+  const byText = new Map<string, Opts[number]>(
+    options.map(o => [normalize(o), o]),
+  );
+  return codec<Opts[number]>(
+    str => {
+      const data = byText.get(normalize(str));
+      return data === undefined ? { ok: false } : { ok: true, data };
+    },
+    str => str,
+  );
+};
+
 type TextEnumRepr<
   K extends string,
   Opts extends string[],
@@ -57,26 +79,9 @@ export const textEnum = <K extends string, const Opts extends string[]>(opts: {
   caseSensitive?: boolean;
 }): DataSegment<TextEnumRepr<K, Opts>, Keyed<K, Opts[number]>> => {
   const { key, caseSensitive, options } = opts;
-  let decode: (str: string) => DecodeResult<Opts[number]>;
-  const encode = (str: string) => str;
-  if (caseSensitive) {
-    const optionSet = new Set(options);
-    decode = (str): DecodeResult<string> =>
-      optionSet.has(str) ? { ok: true, data: str } : { ok: false };
-  } else {
-    const optionSet = new Map(options.map(o => [o.toLowerCase(), o]));
-    decode = (str: string): DecodeResult<Opts[number]> => {
-      const res = optionSet.get(str.toLowerCase());
-      if (res) {
-        return { ok: true, data: res };
-      }
-      return { ok: false };
-    };
-  }
-
   return dataSegment({
     repr: `:${key}(${options.join("|")})` as TextEnumRepr<K, Opts>,
-    codec: keyBy(key, codec(decode, encode)),
+    codec: keyBy(key, matchEnum(options, { caseSensitive })),
   });
 };
 

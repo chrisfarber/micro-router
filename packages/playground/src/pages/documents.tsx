@@ -1,10 +1,18 @@
-import { Link, route } from "@micro-router/react";
+import { Link, route, useNavigator } from "@micro-router/react";
 import { useDocuments } from "../context/documents";
-import { DocumentsPath, NewDocumentPath, ViewDocumentPath } from "../paths";
+import { DocumentsUrl, NewDocumentPath, ViewDocumentPath } from "../paths";
 
-export const DocumentsPage = route(DocumentsPath, () => {
+export const DocumentsPage = route(DocumentsUrl, ({ data: { search } }) => {
   const { documents } = useDocuments();
+  const navigator = useNavigator();
   const activeDocuments = documents.filter(d => !d.archived);
+  const shownDocuments = activeDocuments
+    .filter(d => d.title.toLowerCase().includes(search.q.toLowerCase()))
+    .sort((a, b) =>
+      search.sort === "title"
+        ? a.title.localeCompare(b.title)
+        : b.updatedAt.getTime() - a.updatedAt.getTime(),
+    );
 
   return (
     <div className="documents-page">
@@ -15,13 +23,39 @@ export const DocumentsPage = route(DocumentsPath, () => {
         </Link>
       </div>
 
+      <div className="document-filters">
+        <input
+          type="search"
+          aria-label="Filter documents"
+          placeholder="Filter by title"
+          value={search.q}
+          onChange={e => {
+            navigator.replace(DocumentsUrl, {
+              search: { ...search, q: e.target.value },
+            });
+          }}
+        />
+        <span>Sort by</span>
+        <Link
+          to={DocumentsUrl}
+          data={{ search: { ...search, sort: "updated" } }}
+        >
+          updated
+        </Link>
+        <Link to={DocumentsUrl} data={{ search: { ...search, sort: "title" } }}>
+          title
+        </Link>
+      </div>
+
       {activeDocuments.length === 0 ? (
         <p className="empty-state">
           No documents yet. Create one to get started!
         </p>
+      ) : shownDocuments.length === 0 ? (
+        <p className="empty-state">No documents match “{search.q}”.</p>
       ) : (
         <ul className="document-list">
-          {activeDocuments.map(doc => (
+          {shownDocuments.map(doc => (
             <li key={doc.id} className="document-item">
               <Link to={ViewDocumentPath} data={{ documentId: doc.id }}>
                 <h3>{doc.title}</h3>

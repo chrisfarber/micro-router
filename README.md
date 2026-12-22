@@ -256,8 +256,8 @@ As for actually defining routes, there are three primary functions: `match()`,
 Both `match()` and `route()` do almost exactly the same thing: they define a
 React component that will render its children only when the current URL matches
 the provided path. The only difference is that `route()` will only render if the
-provided path completely matches the current URL (ignoring search params or
-anchors).
+provided path completely matches the current URL (search params and anchors
+don't affect whether it matches).
 
 ```tsx
 import { match, route, routeSwitch } from "@micro-router/react";
@@ -358,6 +358,7 @@ package provides several hooks:
   `push(path, data)` or `replace(path, data)` for programmatic navigation.
 - `useLocation()` — subscribes to location changes and returns the current
   `{ pathname, search, hash }`.
+- `useSearch(search)` — returns the data of a set of search params; see below.
 - `usePathMatch(path, { exact })` — matches the path against the current
   pathname, and returns the same result as `path.match()`. It can be
   destructured: `const { ok, data, rest } = usePathMatch(path)`, where `ok`
@@ -365,9 +366,64 @@ package provides several hooks:
 
 ### Search Params and Hash
 
-Routes match against the pathname only. Query strings and hash fragments are
-accessible via `useLocation()`, and can be passed to `navigator.push()` and
-`navigator.replace()` as part of the path string.
+Search params are defined separately from paths, with `search()`:
+
+```ts
+import {
+  many,
+  matchNumber,
+  matchString,
+  search,
+  withDefault,
+} from "@micro-router/core";
+
+const Paging = search({ page: withDefault(matchNumber, 1) });
+const Filters = search(Paging, { q: matchString, tag: many(matchString) });
+
+Filters.parse("?q=cats&page=oops");
+// => { page: 1, q: "cats", tag: [] }
+Filters.make({ page: 2, tag: ["a", "b"] });
+// => "?page=2&tag=a&tag=b"
+```
+
+Any codec can be used for a param. Every param is optional: one that's missing
+or invalid takes its default, or is left out of the data. Defaults are never
+written to a URL.
+
+`useSearch(Filters)` reads them in any component, whichever route is active. It
+only re-renders the component when one of those params changes.
+
+To say which params a page has, use `url()` to add them to its path. A url can
+be used in place of a path in `<Link>`, `route()`, `match()`, `usePathMatch()`,
+and the navigator. Its params are nested under `search`:
+
+```tsx
+import { url } from "@micro-router/core";
+
+const ServicesUrl = url(ServicesPath, Filters);
+
+const ServicesRoute = route(ServicesUrl, ({ data: { search } }) => (
+  <Link
+    to={ServicesUrl}
+    data={{ search: { ...search, page: search.page + 1 } }}
+  >
+    Next page
+  </Link>
+));
+```
+
+- Only the path decides which route matches. The params never do.
+- A link to a url is only marked as current if its params are current, too.
+- Making a url writes only its own params, so any others are dropped.
+- Urls can't be composed into paths, because only you know which params the
+  result should keep. Compose the paths, and give the new path its own params:
+  `url(path(ServicesPath, string("serviceId")), Paging)`.
+
+The core package's `router()` only takes paths, and dispatches pathnames.
+
+The hash, and the whole query string, are accessible via `useLocation()`. They
+can also be passed to `navigator.push()` and `navigator.replace()` as part of
+the path string.
 
 ## Status
 

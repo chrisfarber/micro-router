@@ -1,4 +1,4 @@
-import type { ConstPath, DataOfPath, Path } from "@micro-router/core";
+import type { ConstPath, DataArgs, DataOfPath, Path } from "@micro-router/core";
 import type { History, Location } from "@micro-router/history";
 
 /** @inline */
@@ -21,10 +21,10 @@ export interface INavigator {
   go(offset: number): void;
 
   push(path: string | ConstPath): void;
-  push<P extends Path>(path: P, params: DataOfPath<P>): void;
+  push<P extends Path>(path: P, ...params: DataArgs<DataOfPath<P>>): void;
 
   replace(path: string | ConstPath): void;
-  replace<P extends Path>(path: P, params: DataOfPath<P>): void;
+  replace<P extends Path>(path: P, ...params: DataArgs<DataOfPath<P>>): void;
 }
 
 const locationString = (l: Location): string => l.pathname + l.search + l.hash;

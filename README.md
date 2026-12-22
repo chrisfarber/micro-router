@@ -87,6 +87,57 @@ In addition to `string` and `number`, the core package provides `textEnum` for
 matching against a fixed set of options, `regexp` for custom patterns, and
 `dataSegment()` for arbitrary parsing logic.
 
+#### Optional groups
+
+Part of a path can be optional. Give the group a key, followed by the text and
+segments in it:
+
+```ts
+import { optional, path, textEnum } from "@micro-router/core";
+
+const locale = textEnum({ key: "lang", options: ["en", "fr"] });
+const DocsPath = path(
+  optional("locale", locale),
+  "docs",
+  optional("print", "print"),
+);
+
+DocsPath.match("/fr/docs").data;
+// => { locale: { lang: "fr" } }
+DocsPath.match("/docs/print").data;
+// => { print: true }
+DocsPath.match("/docs").data;
+// => {}
+
+DocsPath.make({ locale: { lang: "en" }, print: true });
+// => "/en/docs/print"
+DocsPath.make();
+// => "/docs"
+```
+
+Either all of a group is present, or none of it is. Its data is nested under its
+key, or is `true` if the group captures no data. A group that isn't present has
+no key in the data.
+
+If a URL could match a path in more than one way, the match that consumes the
+most of it wins, then the one with the fewest dynamic captures, then the one
+with the most text, and finally the one with the earliest group. So avoid
+putting groups next to each other when they could match the same text: a URL
+made for one could be matched as the other.
+
+Groups are meant for parts that vary independently of each other. When one part
+only makes sense after another, compose separate paths instead:
+
+```ts
+import { number, path } from "@micro-router/core";
+
+const YearPath = path("archive", number("year"));
+const MonthPath = path(YearPath, number("month"));
+```
+
+Each group doubles the number of combinations a path can match, so use only a
+few in one path.
+
 One nice thing about routing with strings is that it's not ambiguous; when
 you're reading code that links to a route, you'll see (at least partially)
 reified path strings.
@@ -184,11 +235,12 @@ import { Link } from "@micro-router/react";
 ```
 
 Because we're extracting type information out of the path itself, it's not
-possible to misspell or forget any of a path's data. `<Link>` also accepts any
-of the attributes of an `<a>`, except for `href`, and a `replace` prop to
-replace the current history entry instead of adding one. Clicks that the browser
-should handle itself, like links to another site, links with a `target` or
-`download`, and clicks with a modifier key held, are left alone.
+possible to misspell or forget any of a path's data. `data` can only be left out
+if the path has none, or if all of it is optional. `<Link>` also accepts any of
+the attributes of an `<a>`, except for `href`, and a `replace` prop to replace
+the current history entry instead of adding one. Clicks that the browser should
+handle itself, like links to another site, links with a `target` or `download`,
+and clicks with a modifier key held, are left alone.
 
 A link to the current page gets `aria-current="page"`, which screen readers
 announce, and which can be used to style the link. Only an exact match of the

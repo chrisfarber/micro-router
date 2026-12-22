@@ -558,3 +558,26 @@ describe("router", () => {
     });
   });
 });
+
+describe("static routes with url syntax in their text", () => {
+  const r = router()
+    .on(path("a"), () => "a")
+    .on(path("a?b"), () => "a?b")
+    .on(path("a#b"), () => "a#b")
+    .on(path("%41"), () => "%41")
+    .on(path("100%"), () => "100%");
+
+  it.each([
+    ["/a?b", "a"],
+    ["/a#b", "a"],
+    ["/a/?b#c", "a"],
+    ["/a%3Fb", "a?b"],
+    ["/a%23b?c", "a#b"],
+    ["/%41", "a"],
+    ["/%2541", "%41"],
+    ["/100%", "100%"],
+    ["/100%25", "100%"],
+  ])("routes %s", (input, expected) => {
+    expect(r.dispatch(input)).toEqual(expected);
+  });
+});

@@ -1,12 +1,12 @@
 import {
-  type DataOf,
+  type DataOfPath,
   type MatchSuccess,
-  type Target,
+  type Path,
   router,
 } from "@micro-router/core";
 import { type ComponentType, type FC, type ReactNode, useMemo } from "react";
 import { useLocation, usePathMatch } from "./hooks";
-import { isUrl, relevantQuery } from "./target";
+import { relevantQuery } from "./relevant-location";
 
 /**
  * Generic over the data rather than the path, so that a route for a specific
@@ -16,8 +16,8 @@ import { isUrl, relevantQuery } from "./target";
  */
 type MatchProps<D> = {
   /**
-   * The data parsed from the path, or `null` if the path has none. For a url, it
-   * includes `search`.
+   * The data parsed from the path, or `null` if the path has none. It includes
+   * the path's search params, under `search`.
    */
   data: D;
   /** Whether the path matched the entire pathname. Always true for `route()`. */
@@ -27,16 +27,16 @@ type MatchProps<D> = {
 };
 
 /** The props that a route's component receives. */
-export type RouteProps<P extends Target = Target> = MatchProps<DataOf<P>>;
+export type RouteProps<P extends Path = Path> = MatchProps<DataOfPath<P>>;
 
 /**
  * A component that renders the content of a route. It receives `RouteProps`.
  *
  * @inline
  */
-type DataComponent<P extends Target> = ComponentType<MatchProps<DataOf<P>>>;
+type DataComponent<P extends Path> = ComponentType<MatchProps<DataOfPath<P>>>;
 
-export type RouteComponent<P extends Target = Target> = {
+export type RouteComponent<P extends Path = Path> = {
   path: P;
   /**
    * The component to render when the current URL matches the provided path
@@ -45,14 +45,14 @@ export type RouteComponent<P extends Target = Target> = {
   exact: boolean;
 } & FC;
 
-type BuildRouteOpts<P extends Target> = {
+type BuildRouteOpts<P extends Path> = {
   path: P;
   Matched: DataComponent<P>;
   exact: boolean;
 };
 
 /* @__NO_SIDE_EFFECTS__ */
-const buildRoute = <P extends Target>({
+const buildRoute = <P extends Path>({
   path,
   Matched,
   exact,
@@ -82,7 +82,7 @@ const buildRoute = <P extends Target>({
  * To decide between a list of route or match components, use `routeSwitch`.
  */
 /* @__NO_SIDE_EFFECTS__ */
-export const route = <P extends Target>(
+export const route = <P extends Path>(
   path: P,
   component: DataComponent<P>,
 ): RouteComponent<P> => buildRoute({ path, Matched: component, exact: true });
@@ -99,7 +99,7 @@ export const route = <P extends Target>(
  * To decide between a list of route or match components, use `routeSwitch`.
  */
 /* @__NO_SIDE_EFFECTS__ */
-export const match = <P extends Target>(
+export const match = <P extends Path>(
   path: P,
   component: DataComponent<P>,
 ): RouteComponent<P> => buildRoute({ path, Matched: component, exact: false });
@@ -147,27 +147,23 @@ export type RouteSwitchOpts = {
 export const routeSwitch = ({ routes, fallback }: RouteSwitchOpts): FC => {
   const matcher = router<Selected>();
   for (const route of routes) {
-    // only the path takes part in choosing a route
-    const path = isUrl(route.path) ? route.path.path : route.path;
     const select = (match: MatchSuccess): Selected => ({ route, match });
     if (route.exact) {
-      matcher.on(path, select);
+      matcher.on(route.path, select);
     } else {
-      matcher.onPrefix(path, select);
+      matcher.onPrefix(route.path, select);
     }
   }
 
   const RouteSwitch: FC = () => {
     const { pathname, search } = useLocation();
     const selected = useMemo(() => matcher.dispatch(pathname), [pathname]);
-    const target = selected?.route.path;
-    const query =
-      target && isUrl(target) ? relevantQuery(target.search, search) : "";
+    const query = relevantQuery(selected?.route.path.search ?? null, search);
     return useMemo(() => {
       if (!selected) return fallback;
       const { path, Matched } = selected.route;
       const { data, exact, rest } = selected.match;
-      const allData: unknown = isUrl(path)
+      const allData: unknown = path.search
         ? { ...data, search: path.search.parse(query) as unknown }
         : data;
       return <Matched data={allData} exact={exact} rest={rest} />;

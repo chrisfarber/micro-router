@@ -1,8 +1,8 @@
 import { Link, route, useNavigator } from "@micro-router/react";
 import { useDocuments } from "../context/documents";
-import { DocumentsUrl, NewDocumentPath, ViewDocumentPath } from "../paths";
+import { DocumentsPath, NewDocumentPath, ViewDocumentPath } from "../paths";
 
-export const DocumentsPage = route(DocumentsUrl, ({ data: { search } }) => {
+export const DocumentsPage = route(DocumentsPath, ({ data: { search } }) => {
   const { documents } = useDocuments();
   const navigator = useNavigator();
   const activeDocuments = documents.filter(d => !d.archived);
@@ -30,19 +30,22 @@ export const DocumentsPage = route(DocumentsUrl, ({ data: { search } }) => {
           placeholder="Filter by title"
           value={search.q}
           onChange={e => {
-            navigator.replace(DocumentsUrl, {
+            navigator.replace(DocumentsPath, {
               search: { ...search, q: e.target.value },
             });
           }}
         />
         <span>Sort by</span>
         <Link
-          to={DocumentsUrl}
+          to={DocumentsPath}
           data={{ search: { ...search, sort: "updated" } }}
         >
           updated
         </Link>
-        <Link to={DocumentsUrl} data={{ search: { ...search, sort: "title" } }}>
+        <Link
+          to={DocumentsPath}
+          data={{ search: { ...search, sort: "title" } }}
+        >
           title
         </Link>
       </div>

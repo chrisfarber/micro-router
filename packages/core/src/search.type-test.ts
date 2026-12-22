@@ -1,10 +1,10 @@
+import type { ConstPath, DataOfPath, InputOfPath, Path } from "./definitions";
 import { matchNumber } from "./number";
 import { path } from "./path";
 import { many, search, withDefault } from "./search";
 import { matchString, string } from "./string";
 import { matchEnum } from "./text";
 import { type Equal, expectTrue } from "./type-test-helpers";
-import { type DataOf, type InputOf, type Target, url } from "./url";
 
 const Paging = search({ page: withDefault(matchNumber, 1) });
 const Filters = search(Paging, { q: matchString, tag: many(matchString) });
@@ -14,35 +14,44 @@ expectTrue<Equal<(typeof Filters)["_data"], FiltersData>>();
 // @ts-expect-error the default must be one of the options
 withDefault(matchEnum(["asc", "desc"]), "up");
 
-const UsersPath = path("users");
-const Users = url(UsersPath, Filters);
-const User = url(path(UsersPath, string("id")), Paging);
-expectTrue<Equal<DataOf<typeof Users>, { search: FiltersData }>>();
+const Users = path("users", Filters);
+const User = path(Users, string("id"), Paging);
+const Posts = path(User, "posts");
+expectTrue<Equal<DataOfPath<typeof Users>, { search: FiltersData }>>();
 expectTrue<
-  Equal<DataOf<typeof User>, { id: string; search: { page: number } }>
+  Equal<DataOfPath<typeof User>, { id: string; search: { page: number } }>
 >();
 expectTrue<
-  Equal<InputOf<typeof User>, { id: string; search?: { page?: number } }>
+  Equal<InputOfPath<typeof User>, { id: string; search?: { page?: number } }>
 >();
-expectTrue<Equal<InputOf<typeof UsersPath>, null>>();
+// search params aren't composed
+expectTrue<Equal<typeof Posts, Path<"/users/:id/posts", { id: string }>>>();
+expectTrue<Equal<InputOfPath<typeof Posts>, { id: string }>>();
 
 Users.make();
 Users.make({ search: { page: 2 } });
 User.make({ id: "1" });
 // what was matched can always be made again
-export const remake = (data: DataOf<typeof User>) => User.make(data);
+export const remake = (data: DataOfPath<typeof User>) => User.make(data);
 // @ts-expect-error `id` is required
 User.make({ search: { page: 2 } });
 // @ts-expect-error `nope` isn't a param
 Users.make({ search: { nope: 2 } });
+// @ts-expect-error `Posts` has no search params
+Posts.make({ id: "1", search: { page: 2 } });
 
-export const targets: Target[] = [UsersPath, Users, User];
+export const anyPaths: Path[] = [Users, User, Posts, path(Paging)];
+// @ts-expect-error `Users` has data
+export const constPath: ConstPath = Users;
 
-// @ts-expect-error a url can't be composed into a path
-path(Users, "x");
+// @ts-expect-error search params must come last
+path("users", Paging, "x");
 
 type Duplicate<K extends string> = {
   [k in `Duplicate path data key: ${K}`]: never;
 };
-const clash = url(path(string("search")), Paging);
-expectTrue<Equal<DataOf<typeof clash>, Duplicate<"search">>>();
+const clash = path(string("search"), Paging);
+expectTrue<Equal<DataOfPath<typeof clash>, Duplicate<"search">>>();
+// fine without search params, or when composed
+const fine = path(clash, "x");
+expectTrue<Equal<DataOfPath<typeof fine>, { search: string }>>();

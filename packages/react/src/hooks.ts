@@ -1,7 +1,7 @@
 import { useCallback, useMemo, useSyncExternalStore } from "react";
 import { useNavigator } from "./provider";
-import { relevantLocation, relevantQuery } from "./target";
-import type { DataOf, MatchResult, Search, Target } from "@micro-router/core";
+import { relevantLocation, relevantQuery } from "./relevant-location";
+import type { MatchResultForPath, Path, Search } from "@micro-router/core";
 
 export const useLocation = () => {
   const navigator = useNavigator();
@@ -14,16 +14,15 @@ export const useLocation = () => {
 
 export type PathMatchOpts = { exact?: boolean };
 /**
- * Match a path against the current location's pathname, like `path.match()`. A
- * url also reads its search params.
+ * Match a path against the current location, like `path.match()`.
  *
  * With `exact`, a match that doesn't consume the entire pathname is reported
  * as `{ ok: false }`.
  */
-export const usePathMatch = <P extends Target>(
+export const usePathMatch = <P extends Path>(
   path: P,
   opts?: PathMatchOpts,
-): MatchResult<DataOf<P>> => {
+): MatchResultForPath<P> => {
   const { exact } = opts ?? {};
   const location = relevantLocation(path, useLocation());
   return useMemo(() => {

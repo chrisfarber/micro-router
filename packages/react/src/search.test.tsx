@@ -5,7 +5,6 @@ import {
   path,
   search,
   string,
-  url,
   withDefault,
 } from "@micro-router/core";
 import { describe, expect, it } from "vitest";
@@ -17,9 +16,8 @@ import { renderWithNavigator } from "./test-helpers";
 
 const Paging = search({ page: withDefault(matchNumber, 1) });
 const Scope = search({ workspace: matchString, tag: many(matchString) });
-const UsersPath = path("users");
-const Users = url(UsersPath, Paging);
-const User = url(path(UsersPath, string("id")), Paging);
+const Users = path("users", Paging);
+const User = path(Users, string("id"), Paging);
 
 // Lets a test wait for each navigation to render, so that they aren't batched.
 const LocationProbe = () => {
@@ -61,55 +59,58 @@ describe("useSearch", () => {
   });
 });
 
-describe.each(["on its own", "in a routeSwitch"])("a url route, %s", kind => {
-  const setup = (target: string) => {
-    const seen: unknown[] = [];
-    const UserPage = route(User, ({ data }: RouteProps<typeof User>) => {
-      seen.push(data);
-      return (
-        <h1>
-          User {data.id}, page {data.search.page}
-        </h1>
-      );
+describe.each(["on its own", "in a routeSwitch"])(
+  "a route with search params, %s",
+  kind => {
+    const setup = (target: string) => {
+      const seen: unknown[] = [];
+      const UserPage = route(User, ({ data }: RouteProps<typeof User>) => {
+        seen.push(data);
+        return (
+          <h1>
+            User {data.id}, page {data.search.page}
+          </h1>
+        );
+      });
+      const Page =
+        kind === "on its own" ? UserPage : routeSwitch({ routes: [UserPage] });
+      return renderWithNavigator(
+        <>
+          <Page />
+          <LocationProbe />
+        </>,
+        target,
+      ).then(rendered => ({ ...rendered, seen }));
+    };
+
+    it("receives search params, and updates when they change", async () => {
+      const { page, navigator } = await setup("/users/a?page=2");
+      await expect.element(page.getByText("User a, page 2")).toBeVisible();
+      navigator.push(User, { id: "a", search: { page: 3 } });
+      await expect.element(page.getByText("User a, page 3")).toBeVisible();
+      navigator.push(User, { id: "a" });
+      await expect.element(page.getByText("User a, page 1")).toBeVisible();
+      navigator.push("/users/b?page=nope");
+      await expect.element(page.getByText("User b, page 1")).toBeVisible();
     });
-    const Page =
-      kind === "on its own" ? UserPage : routeSwitch({ routes: [UserPage] });
-    return renderWithNavigator(
-      <>
-        <Page />
-        <LocationProbe />
-      </>,
-      target,
-    ).then(rendered => ({ ...rendered, seen }));
-  };
 
-  it("receives search params, and updates when they change", async () => {
-    const { page, navigator } = await setup("/users/a?page=2");
-    await expect.element(page.getByText("User a, page 2")).toBeVisible();
-    navigator.push(User, { id: "a", search: { page: 3 } });
-    await expect.element(page.getByText("User a, page 3")).toBeVisible();
-    navigator.push(User, { id: "a" });
-    await expect.element(page.getByText("User a, page 1")).toBeVisible();
-    navigator.push("/users/b?page=nope");
-    await expect.element(page.getByText("User b, page 1")).toBeVisible();
-  });
+    it("keeps the same data when unrelated params change", async () => {
+      const { page, navigator, seen } = await setup("/users/a?page=2");
+      for (const target of [
+        "/users/a?page=2&utm=x",
+        "/users/a?page=2#hash",
+        "/users/a?other=1&page=2",
+      ]) {
+        navigator.push(target);
+        await expect.element(page.getByText(`At ${target}`)).toBeVisible();
+      }
+      expect(new Set(seen).size).toBe(1);
+    });
+  },
+);
 
-  it("keeps the same data when unrelated params change", async () => {
-    const { page, navigator, seen } = await setup("/users/a?page=2");
-    for (const target of [
-      "/users/a?page=2&utm=x",
-      "/users/a?page=2#hash",
-      "/users/a?other=1&page=2",
-    ]) {
-      navigator.push(target);
-      await expect.element(page.getByText(`At ${target}`)).toBeVisible();
-    }
-    expect(new Set(seen).size).toBe(1);
-  });
-});
-
-describe("routeSwitch with urls", () => {
-  it("chooses by path, among paths and urls, and falls back", async () => {
+describe("routeSwitch with search params", () => {
+  it("chooses by path, not by params, and falls back", async () => {
     const Routes = routeSwitch({
       routes: [
         match(User, ({ data, rest }) => (
@@ -117,7 +118,7 @@ describe("routeSwitch with urls", () => {
             {data.id} {data.search.page} {rest.join()}
           </p>
         )),
-        route(path(UsersPath, "me"), ({ data }) => <p>me {String(data)}</p>),
+        route(path(Users, "me"), ({ data }) => <p>me {String(data)}</p>),
         route(Users, ({ data }) => <p>list {data.search.page}</p>),
       ],
       fallback: <p>nothing</p>,
@@ -136,12 +137,14 @@ describe("routeSwitch with urls", () => {
   });
 });
 
-describe("Link to a url", () => {
-  it("is only current when its search params are", async () => {
+describe("Link with search params", () => {
+  it("compares search params only when it was given some", async () => {
     const { page, navigator } = await renderWithNavigator(
       <>
-        <Link to={UsersPath}>Path</Link>
-        <Link to={Users}>First</Link>
+        <Link to={Users}>Any</Link>
+        <Link to={Users} data={{ search: { page: 1 } }}>
+          First
+        </Link>
         <Link to={Users} data={{ search: { page: 2 } }}>
           Second
         </Link>
@@ -153,6 +156,7 @@ describe("Link to a url", () => {
     await expect
       .element(link("Second"))
       .toHaveAttribute("href", "/users?page=2");
+    await expect.element(link("Any")).toHaveAttribute("aria-current");
     await expect.element(link("First")).toHaveAttribute("aria-current");
     await expect.element(link("Second")).not.toHaveAttribute("aria-current");
 
@@ -160,7 +164,7 @@ describe("Link to a url", () => {
     expect(navigator.location.search).toEqual("?page=2");
     await expect.element(link("Second")).toHaveAttribute("aria-current");
     await expect.element(link("First")).not.toHaveAttribute("aria-current");
-    await expect.element(link("Path")).toHaveAttribute("aria-current");
+    await expect.element(link("Any")).toHaveAttribute("aria-current");
   });
 
   it("checks the types of its data", () => {

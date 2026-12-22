@@ -393,18 +393,19 @@ written to a URL.
 `useSearch(Filters)` reads them in any component, whichever route is active. It
 only re-renders the component when one of those params changes.
 
-To say which params a page has, use `url()` to add them to its path. A url can
-be used in place of a path in `<Link>`, `route()`, `match()`, `usePathMatch()`,
-and the navigator. Its params are nested under `search`:
+To give a path search params, pass them as the last argument to `path()`. Their
+data is nested under `search`:
 
 ```tsx
-import { url } from "@micro-router/core";
+const ServicesPath = path("services", Filters);
+const ServicePath = path(ServicesPath, string("serviceId"));
 
-const ServicesUrl = url(ServicesPath, Filters);
+ServicesPath.make({ search: { q: "cats" } });
+// => "/services?q=cats"
 
-const ServicesRoute = route(ServicesUrl, ({ data: { search } }) => (
+const ServicesRoute = route(ServicesPath, ({ data: { search } }) => (
   <Link
-    to={ServicesUrl}
+    to={ServicesPath}
     data={{ search: { ...search, page: search.page + 1 } }}
   >
     Next page
@@ -412,14 +413,13 @@ const ServicesRoute = route(ServicesUrl, ({ data: { search } }) => (
 ));
 ```
 
-- Only the path decides which route matches. The params never do.
-- A link to a url is only marked as current if its params are current, too.
-- Making a url writes only its own params, so any others are dropped.
-- Urls can't be composed into paths, because only you know which params the
-  result should keep. Compose the paths, and give the new path its own params:
-  `url(path(ServicesPath, string("serviceId")), Paging)`.
-
-The core package's `router()` only takes paths, and dispatches pathnames.
+- **Search params aren't composed.** `ServicePath` above has none, because a
+  list's filters don't belong to the pages below it. Pass a path the params that
+  it should have, even if a path it's composed from has them too.
+- Only the pathname decides which path matches. The params never do.
+- Making a url writes only the path's own params, so any others are dropped.
+- A link that's given `search` is only marked as current if those params are
+  current, too. Otherwise, only the pathname counts.
 
 The hash, and the whole query string, are accessible via `useLocation()`. They
 can also be passed to `navigator.push()` and `navigator.replace()` as part of

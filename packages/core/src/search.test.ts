@@ -1,12 +1,13 @@
 import { describe, expect, it } from "vitest";
 import { codec } from "./codec";
 import { matchNumber } from "./number";
+import type { Path } from "./definitions";
 import { optional } from "./optional";
 import { path } from "./path";
+import { router } from "./router";
 import { many, search, withDefault } from "./search";
 import { matchString, string } from "./string";
 import { matchEnum } from "./text";
-import { url } from "./url";
 
 const Paging = search({ page: withDefault(matchNumber, 1) });
 const Filters = search(Paging, {
@@ -85,50 +86,54 @@ describe("search", () => {
   });
 });
 
-describe("url", () => {
-  const UsersPath = path("users");
-  const Users = url(UsersPath, Paging);
-  const User = url(path(UsersPath, string("id")), Paging);
+describe("a path with search params", () => {
+  const Users = path("users", Paging);
+  const User = path(Users, string("id"), Paging);
 
-  it("makes a path with its search params", () => {
+  it("makes urls with a query", () => {
     expect(Users.make()).toEqual("/users");
     expect(Users.make({ search: { page: 2 } })).toEqual("/users?page=2");
     expect(User.make({ id: "a?b", search: { page: 2 } })).toEqual(
       "/users/a%3Fb?page=2",
     );
+    expect(path(Paging).make({ search: { page: 2 } })).toEqual("/?page=2");
   });
 
-  it("matches a path with its search params", () => {
-    expect(Users.match("/users?page=2#x?y")).toMatchObject({
-      ok: true,
-      exact: true,
-      data: { search: { page: 2 } },
-    });
-    expect(User.match("/users/1#?page=2").data).toEqual({
-      id: "1",
-      search: { page: 1 },
-    });
+  it("isn't composed into other paths", () => {
+    const Posts = path(User, "posts");
+    expect(Posts.search).toBeNull();
+    expect(path(Users).search).toBeNull();
+    expect(Posts.match("/users/1/posts?page=2").data).toEqual({ id: "1" });
+  });
+
+  const Docs = path(optional("draft", "draft"), "docs", Paging);
+  it.each([
+    ["/users?page=2#x?y", Users, { search: { page: 2 } }],
+    ["/users/1#?page=2", User, { id: "1", search: { page: 1 } }],
+    ["/users/a%3Fb?page=2", User, { id: "a?b", search: { page: 2 } }],
+    ["/users/?page=zzz", Users, { search: { page: 1 } }],
+    ["/draft/docs?page=2", Docs, { draft: true, search: { page: 2 } }],
+    ["?page=2", path(Paging), { search: { page: 2 } }],
+    ["/plain?page=2#x", path("plain"), null],
+  ])("matches and routes %s", (input, p: Path, data) => {
+    expect(p.match(input)).toMatchObject({ ok: true, exact: true, data });
+    const get = (match: { data: unknown }) => match.data;
+    expect(router().on(p, get).exhaustive().dispatch(input)).toEqual(data);
+    expect(router().onPrefix(p, get).exhaustive().dispatch(input)).toEqual(
+      data,
+    );
+  });
+
+  it("doesn't match because of its params", () => {
+    expect(Users.match("/other?page=1")).toEqual({ ok: false });
     expect(Users.match("/users/1?page=2")).toMatchObject({
       exact: false,
       rest: ["1"],
     });
   });
 
-  it("only fails to match because of the path", () => {
-    expect(Users.match("/users?page=zzz").data).toEqual({
-      search: { page: 1 },
-    });
-    expect(Users.match("/other?page=1")).toEqual({ ok: false });
-  });
-
-  it("works with optional groups", () => {
-    const Docs = url(path(optional("draft", "draft"), "docs"), Paging);
-    const data = { draft: true, search: { page: 2 } };
-    expect(Docs.make(data)).toEqual("/draft/docs?page=2");
-    expect(Docs.match("/draft/docs?page=2").data).toEqual(data);
-  });
-
-  it("has a readable representation", () => {
-    expect(url(UsersPath, Filters).repr).toEqual("/users?page&q&sort&tag&max");
+  it("gives the router's default handler the whole input", () => {
+    const r = router().default(input => input);
+    expect(r.dispatch("/x?page=1#y")).toEqual("/x?page=1#y");
   });
 });

@@ -3,6 +3,7 @@ import type {
   Optional,
   Part,
   Path,
+  SearchPath,
   Segment,
   ValidData,
   Variant,
@@ -14,6 +15,8 @@ import {
   decodeSegment,
 } from "./encoding";
 import type { DecodeResult } from "./prism";
+import { addSearch, pathnameEnd } from "./query";
+import type { Search } from "./search";
 import { countCaptures, segmentsMaker } from "./segment";
 import { textEqual, textSegments, type TextSegments } from "./text";
 import { make, type Prettify } from "./util";
@@ -37,6 +40,11 @@ type DuplicateKey<K extends string> = {
   [k in `Duplicate path data key: ${K}`]: never;
 };
 
+/** The data of a path without its search params, which aren't composed. */
+type OwnData<P extends Path> = P extends { _pathData: infer Data }
+  ? Data
+  : P["_data"];
+
 export type Build<
   Is extends PathInputs,
   Repr extends string = "",
@@ -54,7 +62,7 @@ export type Build<
             ? Build<
                 Rest,
                 I["repr"] extends "/" ? Repr : `${Repr}${I["repr"]}`,
-                MergeData<Data, I["_data"]>
+                MergeData<Data, OwnData<I>>
               >
             : never
   : {
@@ -62,17 +70,44 @@ export type Build<
       data: Data extends null ? null : Prettify<Data>;
     };
 
+type BuiltPath<Is extends unknown[]> = Is extends [
+  ...infer Inputs extends PathInputs,
+  Search<infer SearchData>,
+]
+  ? SearchPath<Build<Inputs>["repr"], Build<Inputs>["data"], SearchData>
+  : Is extends PathInputs
+    ? Path<Build<Is>["repr"], Build<Is>["data"]>
+    : never;
+
+const isSearch = (input: PathInput | Search | undefined): input is Search =>
+  typeof input === "object" && "type" in input && input.type === "search";
+
 const isPath = (maybePath: unknown): maybePath is Path =>
   typeof maybePath === "object" &&
   maybePath !== null &&
   "parts" in maybePath &&
   Array.isArray(maybePath.parts);
 
+/**
+ * Define a path from text, segments, and other paths. Its last argument can be
+ * the search params that belong to it, whose data is nested under `search`.
+ *
+ * ```ts
+ * const Users = path("users", search({ q: matchString }));
+ * Users.make({ search: { q: "ann" } }); // => "/users?q=ann"
+ * const User = path(Users, string("id")); // doesn't have `q`
+ * ```
+ *
+ * A path never gets the search params of the paths that it's composed from.
+ */
 /* @__NO_SIDE_EFFECTS__ */
-export const path = <const Inputs extends PathInputs>(
+export const path = <const Inputs extends PathInputs | [...PathInputs, Search]>(
   ...inputs: Inputs
-): Path<Build<Inputs>["repr"], Build<Inputs>["data"]> => {
-  const parts: Part[] = inputs.flatMap((input): Part | Part[] => {
+): BuiltPath<Inputs> => {
+  const last = inputs.at(-1);
+  const search = isSearch(last) ? last : null;
+  const partInputs = (search ? inputs.slice(0, -1) : inputs) as PathInputs;
+  const parts: Part[] = partInputs.flatMap((input): Part | Part[] => {
     if (typeof input === "string") {
       return textSegments(input);
     }
@@ -109,11 +144,18 @@ export const path = <const Inputs extends PathInputs>(
     repr: repr || "/",
     parts,
     variants,
-    make: (data?: unknown) => makeUrl(data) || "/",
-    match: str => matchPath(variants, str),
+    search,
+    make: (data?: { search?: Record<string, unknown> }) => {
+      const pathname = makeUrl(data) || "/";
+      return search ? pathname + search.make(data?.search) : pathname;
+    },
+    match: str => {
+      const end = pathnameEnd(str);
+      const match = matchPath(variants, end < 0 ? str : str.slice(0, end));
+      return match.ok ? addSearch(p, match, str, end) : match;
+    },
   });
-  // oxlint-disable-next-line typescript/no-unsafe-return
-  return p as Path<Build<Inputs>["repr"]>;
+  return p as BuiltPath<Inputs>;
 };
 
 const matchPath = (variants: Variant[], input: string): MatchResult => {

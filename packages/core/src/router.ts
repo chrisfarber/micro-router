@@ -137,7 +137,7 @@ class RouterBuilder {
       node.route ||= route;
       if (this.#static && key !== null) {
         const staticKey = key || "/";
-        if (!this.#static.has(staticKey)) {
+        if (!hasUrlSyntax.test(staticKey) && !this.#static.has(staticKey)) {
           this.#static.set(staticKey, route);
         }
       }
@@ -164,37 +164,38 @@ class RouterBuilder {
   }
 
   dispatch(input: string): any {
+    // Most static routes are found without having to look for a query or escapes
+    let route = this.#static && findStatic(this.#static, input);
+    if (route) return dispatchStatic(route, input, -1);
+
     const end = pathnameEnd(input);
     const pathname = end < 0 ? input : input.slice(0, end);
     const encoded = pathname.includes("%");
     const path = encoded ? decodePath(pathname) : pathname;
-    if (this.#static) {
-      const route = findStatic(this.#static, path);
-      if (route) {
-        // only text can be on the fast path, so none of the segments have data
-        const data = route.nestData ? route.nestData(noData) : null;
-        return route.handler(
-          addSearch(
-            route.path,
-            { ok: true, data, exact: true, rest: [], captures: 0 },
-            input,
-            end,
-          ),
-        );
-      }
+    if (this.#static && path !== input) {
+      route = findStatic(this.#static, path);
+      if (route) return dispatchStatic(route, input, end);
     }
 
     const state = new Dispatcher(path, encoded);
     state.dispatch(this.#root, 0, 0, 0, 0);
     if (state.route) {
-      const { path, handler } = state.route;
-      return handler(addSearch(path, state.match(), input, end));
+      const match = state.match();
+      return state.route.handler(
+        addSearch(state.route.path, match, input, end),
+      );
     }
     return this.#defaultHandler(input);
   }
 }
 
 const noData: readonly ValidData[] = [];
+
+/**
+ * Text with these characters can't use the static fast path, which looks up
+ * input as it is: there, they start a query, a hash or an escape.
+ */
+const hasUrlSyntax = /[?#%]/;
 
 const findStatic = (
   routes: Map<string, Route>,
@@ -204,6 +205,19 @@ const findStatic = (
   const trailingSlash = len > 1 && input.charCodeAt(len - 1) === 47; /* / */
   const key = trailingSlash ? input.slice(0, -1) : input;
   return routes.get(key);
+};
+
+const dispatchStatic = (route: Route, input: string, end: number): unknown => {
+  // only text can be on the fast path, so none of the segments have data
+  const data = route.nestData ? route.nestData(noData) : null;
+  return route.handler(
+    addSearch(
+      route.path,
+      { ok: true, data, exact: true, rest: [], captures: 0 },
+      input,
+      end,
+    ),
+  );
 };
 
 // When two routes consume the same input, an exact route beats a prefix route.

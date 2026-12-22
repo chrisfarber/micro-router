@@ -23,7 +23,21 @@ import { addSegmentData, countCaptures, variantsOf } from "./variant";
 type PathInput = Optional | Segment | Segment[] | string | Path;
 type PathInputs = PathInput[];
 
-type MergeData<Acc, D> = D extends null ? Acc : Acc extends null ? D : Acc & D;
+/**
+ * Two parts of a path can't store data under the same key: one would overwrite
+ * the other. The merged type then names the duplicate, so that using the
+ * path's data is a type error that explains itself.
+ */
+type MergeData<Acc, D> = D extends null
+  ? Acc
+  : Acc extends null
+    ? D
+    : keyof Acc & keyof D extends never
+      ? Acc & D
+      : DuplicateKey<keyof Acc & keyof D & string>;
+type DuplicateKey<K extends string> = {
+  [k in `Duplicate path data key: ${K}`]: never;
+};
 
 export type Build<
   Is extends PathInputs,

@@ -12,13 +12,11 @@ import {
   decodePath,
   decodeRest,
   decodeSegment,
-  encodeDataSegment,
-  encodeSegment,
 } from "./encoding";
 import type { DecodeResult } from "./prism";
+import { countCaptures, segmentsMaker } from "./segment";
 import { textEqual, textSegments, type TextSegments } from "./text";
 import { make, type Prettify } from "./util";
-import { addSegmentData, countCaptures, variantsOf } from "./variant";
 
 type PathInput = Optional | Segment | Segment[] | string | Path;
 type PathInputs = PathInput[];
@@ -85,10 +83,10 @@ export const path = <const Inputs extends PathInputs>(
   });
 
   let repr = "";
-  let hasGroups = false;
+  let group: Optional | null = null;
   for (const part of parts) {
     if (part.type === "optional") {
-      hasGroups = true;
+      group = part;
       repr += part.repr;
     } else {
       repr += `/${part.repr}`;
@@ -96,104 +94,26 @@ export const path = <const Inputs extends PathInputs>(
   }
 
   let variants: Variant[];
-  let makeUrl: (data?: unknown) => string;
-  if (hasGroups) {
-    variants = variantsOf(parts);
-    const runs = runsOf(parts);
-    makeUrl = data => makeRuns(runs, data);
+  let makeUrl: (data: unknown) => string;
+  if (group) {
+    ({ variants, make: makeUrl } = group.expand(parts));
   } else {
     const segments = parts as Segment[];
-    variants = [{ segments, groups: null, captures: countCaptures(segments) }];
-    const only = run(null, segments);
-    makeUrl = data => makeSegments(only, data) || "/";
+    variants = [
+      { segments, nestData: null, captures: countCaptures(segments) },
+    ];
+    makeUrl = segmentsMaker(segments);
   }
 
   const p: Path = make({
     repr: repr || "/",
     parts,
     variants,
-    make: makeUrl,
+    make: (data?: unknown) => makeUrl(data) || "/",
     match: str => matchPath(variants, str),
   });
   // oxlint-disable-next-line typescript/no-unsafe-return
   return p as Path<Build<Inputs>["repr"]>;
-};
-
-/** Consecutive segments that are made from the same data. */
-type Run = {
-  /** The key of the group that the segments are in, if any */
-  key: string | null;
-  segments: Segment[];
-  /** For each text segment, its encoded text */
-  texts: string[];
-};
-
-const run = (key: string | null, segments: Segment[]): Run => ({
-  key,
-  segments,
-  texts: segments.map(segment =>
-    segment.type === "text" ? `/${encodeSegment(segment.text)}` : "",
-  ),
-});
-
-const runsOf = (parts: Part[]): Run[] => {
-  const runs: Run[] = [];
-  let required: Segment[] = [];
-  const endRequired = () => {
-    if (required.length > 0) runs.push(run(null, required));
-    required = [];
-  };
-  for (const part of parts) {
-    if (part.type === "optional") {
-      endRequired();
-      runs.push(run(part.key, part.segments));
-    } else {
-      required.push(part);
-    }
-  }
-  endRequired();
-  return runs;
-};
-
-const makeRuns = (runs: Run[], data: unknown): string => {
-  let out = "";
-  for (let i = 0; i < runs.length; i++) {
-    const run = runs[i];
-    if (!run) continue;
-    if (run.key === null) {
-      out += makeSegments(run, data);
-    } else {
-      // a key like "toString" must not find what every object inherits
-      const group =
-        data && Object.hasOwn(data, run.key)
-          ? (data as Record<string, unknown>)[run.key]
-          : undefined;
-      if (group !== undefined && group !== null && group !== false)
-        out += makeSegments(run, group);
-    }
-  }
-  return out || "/";
-};
-
-const makeSegments = ({ segments, texts }: Run, data: unknown): string => {
-  let out = "";
-  for (let i = 0; i < segments.length; i++) {
-    const segment = segments[i];
-    if (!segment) continue;
-    switch (segment.type) {
-      case "text": {
-        out += texts[i] ?? "";
-        break;
-      }
-      case "data": {
-        out += `/${encodeDataSegment(segment.codec.encode(data))}`;
-        break;
-      }
-      default:
-        segment satisfies never;
-    }
-  }
-  return out;
 };
 
 const matchPath = (variants: Variant[], input: string): MatchResult => {
@@ -227,9 +147,10 @@ const matchVariant = (
   encoded: boolean,
   parts: string[],
 ): MatchResult => {
-  const { segments, groups, captures } = variant;
-  // a path with groups always has data, even when none of them are present
-  let data: Record<string, unknown> | null = groups ? {} : null;
+  const { segments, nestData, captures } = variant;
+  let data: Record<string, unknown> | null = null;
+  // with groups, the data of each segment, to be nested at the end
+  const segmentData: ValidData[] | null = nestData ? [] : null;
   for (let i = 0; i < segments.length; i++) {
     const segment = segments[i];
     const part = parts[i];
@@ -248,7 +169,7 @@ const matchVariant = (
             return { ok: false };
           }
         }
-        if (data && groups) addSegmentData(data, groups, i, null);
+        segmentData?.push(null);
         break;
       }
       case "data": {
@@ -260,8 +181,8 @@ const matchVariant = (
         if (!decoded.ok) {
           return { ok: false };
         }
-        if (data && groups) {
-          addSegmentData(data, groups, i, decoded.data);
+        if (segmentData) {
+          segmentData.push(decoded.data);
         } else if (decoded.data) {
           data = Object.assign(data ?? {}, decoded.data);
         }
@@ -278,7 +199,7 @@ const matchVariant = (
   }
   return {
     ok: true,
-    data,
+    data: nestData && segmentData ? nestData(segmentData) : data,
     exact: rest.length === 0,
     rest,
     captures,

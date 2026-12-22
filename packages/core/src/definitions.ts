@@ -49,10 +49,13 @@ export interface Variant {
   /** The segments this variant must match, in order. */
   readonly segments: Segment[];
   /**
-   * For each segment, the key of the group that it's in, or `null` if it isn't
-   * in one. This is `null` as a whole if the path has no groups at all.
+   * Builds the data of a match from the data of each of the segments, nesting
+   * what belongs to a group. Missing entries count as `null`. This is `null` if the path has no groups, so that
+   * paths without them don't depend on any code for groups.
    */
-  readonly groups: (string | null)[] | null;
+  readonly nestData:
+    | ((segmentData: readonly ValidData[]) => Record<string, unknown>)
+    | null;
   /** The number of dynamic data captures in this variant's segments. */
   readonly captures: number;
 }
@@ -67,6 +70,15 @@ export interface Optional<
   readonly key: K;
   readonly segments: Segment[];
   readonly repr: Repr;
+  /**
+   * Expands all of a path's parts, including other groups. `path()` gets this
+   * from the group, rather than importing it, so that an app only includes the
+   * code for groups if it uses `optional()`.
+   */
+  readonly expand: (parts: Part[]) => {
+    variants: Variant[];
+    make: (data: unknown) => string;
+  };
   _data: Data;
 }
 

@@ -15,7 +15,6 @@ import {
   decodeSegment,
 } from "./encoding";
 import type { DecodeResult } from "./prism";
-import { addSegmentData } from "./variant";
 
 export type RouteHandler<P extends Path = Path, R = unknown> = (
   result: MatchSuccessForPath<P>,
@@ -39,8 +38,7 @@ type Route = {
   path: Path;
   /** the variant's index in the path's variants; lower is better */
   rank: number;
-  /** the group that each matched segment is in; see `Variant` */
-  groups: Variant["groups"];
+  nestData: Variant["nestData"];
 };
 
 type Node = {
@@ -134,7 +132,7 @@ class RouterBuilder {
   on(path: Path, handler: AnyHandler): this {
     path.variants.forEach((variant, rank) => {
       const [node, key] = this.#lookup(variant);
-      const route: Route = { handler, path, rank, groups: variant.groups };
+      const route: Route = { handler, path, rank, nestData: variant.nestData };
       node.route ||= route;
       if (this.#static && key !== null) {
         const staticKey = key || "/";
@@ -149,7 +147,7 @@ class RouterBuilder {
   onPrefix(path: Path, handler: AnyHandler): this {
     path.variants.forEach((variant, rank) => {
       const [node] = this.#lookup(variant);
-      node.prefix ||= { handler, path, rank, groups: variant.groups };
+      node.prefix ||= { handler, path, rank, nestData: variant.nestData };
     });
     return this;
   }
@@ -183,22 +181,16 @@ class RouterBuilder {
 
 const notFound = /* @__PURE__ */ Symbol("notFound");
 
+const noData: readonly ValidData[] = [];
+
 const dispatchStatic = (routes: Map<string, Route>, input: string): unknown => {
   const len = input.length;
   const trailingSlash = len > 1 && input.charCodeAt(len - 1) === 47; /* / */
   const key = trailingSlash ? input.slice(0, -1) : input;
   const route = routes.get(key);
   if (!route) return notFound;
-  const { groups } = route;
-  let data: Record<string, unknown> | null = null;
-  if (groups) {
-    data = {};
-    // `for...of` is noticeably slower in Fastly Compute
-    for (let i = 0; i < groups.length; i++) {
-      const group = groups[i];
-      if (group != null) data[group] = true;
-    }
-  }
+  // only text can be on the fast path, so none of the segments have data
+  const data = route.nestData ? route.nestData(noData) : null;
   return route.handler({ ok: true, data, exact: true, rest: [], captures: 0 });
 };
 
@@ -358,14 +350,10 @@ class Dispatcher {
   /** The result for the best match. Only valid once `route` is set. */
   match(): MatchSuccess {
     const matchData = this.matchData;
-    const groups = this.route?.groups;
-    let data: Record<string, unknown> | null = null;
-    if (groups) {
-      // a path with groups always has data, even when none of them are present
-      data = {};
-      for (let i = 0; i < matchData.length; i++) {
-        addSegmentData(data, groups, i, matchData[i] ?? null);
-      }
+    const nestData = this.route?.nestData;
+    let data: ValidData = null;
+    if (nestData) {
+      data = nestData(matchData);
     } else {
       for (let i = 0; i < matchData.length; i++) {
         const d = matchData[i];

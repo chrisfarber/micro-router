@@ -22,36 +22,64 @@ export type MergeDatas<Ds extends ValidData[]> = Ds extends []
     ? MergeDatas<[MergeData<D, D2>, ...Rest]>
     : Ds[0];
 
+/** The arguments for a path's data, which can be omitted if it's all optional */
+export type DataArgs<Data> =
+  Record<never, never> extends Data ? [data?: Data] : [data: Data];
+
 export interface Path<
   Pathname extends string = string,
   Data extends ValidData = any,
 > {
   readonly repr: Pathname;
-  readonly segments: Segment[];
-  readonly make: (data: Data) => string;
+  readonly parts: Part[];
+  /** Every variant of the path, best first. */
+  readonly variants: readonly Variant[];
+  readonly make: (...args: DataArgs<Data>) => string;
   readonly match: (str: string) => MatchResult<Data>;
   readonly _data: Data;
+}
 
+export type Part = Segment | Optional;
+
+/**
+ * One of the possible combinations of a path's optional groups. A path without
+ * groups has a single variant.
+ */
+export interface Variant {
+  /** The segments this variant must match, in order. */
+  readonly segments: Segment[];
   /**
-   * The number of dynamic data captures in this path pattern.
-   *
-   * Static paths have 0 captures (e.g., `path("/message/inbox")`)
-   * Dynamic paths have 1+ captures (e.g., `path("/users", string("id"))` has 1)
-   *
-   * This is useful for route specificity comparison:
-   * When multiple routes match the same input and consume the same text,
-   * the route with fewer captures should be preferred as it is more specific.
-   *
-   * @example
-   * ```typescript
-   * const InboxPath = path("/message/inbox");        // captures: 0
-   * const MessagePath = path("/message", string("id")); // captures: 1
-   *
-   * // Both match "/message/inbox", but `InboxPath` should win
-   * // because it has fewer captures
-   * ```
+   * Builds the data of a match from the data of each of the segments, nesting
+   * what belongs to a group. Missing entries count as `null`. This is `null` if the path has no groups, so that
+   * paths without them don't depend on any code for groups.
    */
+  readonly nestData:
+    | ((segmentData: readonly ValidData[]) => Record<string, unknown>)
+    | null;
+  /** The number of dynamic data captures in this variant's segments. */
   readonly captures: number;
+}
+
+/** A group of segments that are either all present, or all missing. */
+export interface Optional<
+  K extends string = string,
+  Repr extends string = string,
+  Data extends ValidData = any,
+> {
+  readonly type: "optional";
+  readonly key: K;
+  readonly segments: Segment[];
+  readonly repr: Repr;
+  /**
+   * Expands all of a path's parts, including other groups. `path()` gets this
+   * from the group, rather than importing it, so that an app only includes the
+   * code for groups if it uses `optional()`.
+   */
+  readonly expand: (parts: Part[]) => {
+    variants: Variant[];
+    make: (data: unknown) => string;
+  };
+  _data: Data;
 }
 
 interface SegmentBase<
@@ -69,8 +97,10 @@ interface SegmentBase<
    */
   readonly captures: number;
 
+  /** The human readable representation of the segment, without slashes */
   readonly repr: Repr;
 
+  /** The data extracted by the segment */
   _data: Data;
 }
 

@@ -6,6 +6,7 @@ import type {
   MatchSuccessForPath,
   Path,
   ValidData,
+  Variant,
 } from "./definitions";
 import {
   decodeDataToken,
@@ -31,16 +32,25 @@ const nullDefault: DefaultHandler<null> = () => null;
 
 type DataChild = { codec: Codec<any>; node: Node };
 
+/** A handler registered for one variant of a path. */
+type Route = {
+  handler: AnyHandler;
+  path: Path;
+  /** the variant's index in the path's variants; lower is better */
+  rank: number;
+  nestData: Variant["nestData"];
+};
+
 type Node = {
   /** case-sensitive texts */
   sText: Map<string, Node>;
   /** case insensitive texts */
   text: Map<string, Node>;
   data: DataChild[];
-  /** the handler for a route that ends at this node */
-  route: AnyHandler | null;
-  /** the handler for a prefix route that ends at this node */
-  prefix: AnyHandler | null;
+  /** the route that ends at this node */
+  route: Route | null;
+  /** the prefix route that ends at this node */
+  prefix: Route | null;
   captures: number;
 };
 
@@ -74,23 +84,23 @@ class RouterBuilder {
   #defaultHandler: DefaultHandler<any> = nullDefault;
   #root: Node = emptyNode();
   /**
-   * Handlers for routes made only of case-insensitive text, keyed by their
-   * lowercased url. `null` when the fast path is disabled.
+   * Routes made only of case-insensitive text, keyed by their lowercased url.
+   * `null` when the fast path is disabled.
    */
-  #static: Map<string, AnyHandler> | null = new Map();
+  #static: Map<string, Route> | null = new Map();
 
   /**
-   * Find the node for `path`, creating it if needed. Also returns the key for
-   * the static fast path, or `null` if the path can't use it.
+   * Find the node for `variant`, creating it if needed. Also returns the key for
+   * the static fast path, or `null` if the variant can't use it.
    *
    * This _does not_ register a handler; you must do so yourself by mutating
    * the node.
    */
-  #lookup(path: Path): [Node, string | null] {
+  #lookup(variant: Variant): [Node, string | null] {
     let node: Node = this.#root;
     let captures = 0;
     let staticKey: string | null = "";
-    for (const segment of path.segments) {
+    for (const segment of variant.segments) {
       switch (segment.type) {
         case "text": {
           if (segment.caseSensitive) {
@@ -120,21 +130,25 @@ class RouterBuilder {
   }
 
   on(path: Path, handler: AnyHandler): this {
-    const [node, key] = this.#lookup(path);
-    node.route ||= handler;
-    let staticKey = key;
-    if (this.#static && staticKey !== null) {
-      staticKey ||= "/";
-      if (!this.#static.has(staticKey)) {
-        this.#static.set(staticKey, handler);
+    path.variants.forEach((variant, rank) => {
+      const [node, key] = this.#lookup(variant);
+      const route: Route = { handler, path, rank, nestData: variant.nestData };
+      node.route ||= route;
+      if (this.#static && key !== null) {
+        const staticKey = key || "/";
+        if (!this.#static.has(staticKey)) {
+          this.#static.set(staticKey, route);
+        }
       }
-    }
+    });
     return this;
   }
 
   onPrefix(path: Path, handler: AnyHandler): this {
-    const [node] = this.#lookup(path);
-    node.prefix ||= handler;
+    path.variants.forEach((variant, rank) => {
+      const [node] = this.#lookup(variant);
+      node.prefix ||= { handler, path, rank, nestData: variant.nestData };
+    });
     return this;
   }
 
@@ -158,8 +172,8 @@ class RouterBuilder {
 
     const state = new Dispatcher(path, encoded);
     state.dispatch(this.#root, 0, 0, 0, 0);
-    if (state.handler) {
-      return state.handler(state.match());
+    if (state.route) {
+      return state.route.handler(state.match());
     }
     return this.#defaultHandler(input);
   }
@@ -167,16 +181,17 @@ class RouterBuilder {
 
 const notFound = /* @__PURE__ */ Symbol("notFound");
 
-const dispatchStatic = (
-  routes: Map<string, AnyHandler>,
-  input: string,
-): unknown => {
+const noData: readonly ValidData[] = [];
+
+const dispatchStatic = (routes: Map<string, Route>, input: string): unknown => {
   const len = input.length;
   const trailingSlash = len > 1 && input.charCodeAt(len - 1) === 47; /* / */
   const key = trailingSlash ? input.slice(0, -1) : input;
-  const handler = routes.get(key);
-  if (!handler) return notFound;
-  return handler({ ok: true, data: null, exact: true, rest: [], captures: 0 });
+  const route = routes.get(key);
+  if (!route) return notFound;
+  // only text can be on the fast path, so none of the segments have data
+  const data = route.nestData ? route.nestData(noData) : null;
+  return route.handler({ ok: true, data, exact: true, rest: [], captures: 0 });
 };
 
 // When two routes consume the same input, an exact route beats a prefix route.
@@ -190,7 +205,7 @@ class Dispatcher {
   consumed: number;
   kind: number;
   captures: number;
-  handler: AnyHandler | null;
+  route: Route | null;
   rest: string[] | null;
   dataStack: ValidData[];
   matchData: ValidData[];
@@ -205,7 +220,7 @@ class Dispatcher {
     this.consumed = 0;
     this.kind = EXACT;
     this.captures = 0;
-    this.handler = null;
+    this.route = null;
     this.rest = null;
     this.dataStack = [];
     this.matchData = [];
@@ -236,7 +251,10 @@ class Dispatcher {
     }
     // Considered after the children, so that a better match that was already
     // found saves decoding the rest.
-    if (node.prefix && this.isBetter(start, PREFIX, node.captures)) {
+    if (
+      node.prefix &&
+      this.isBetter(node.prefix, start, PREFIX, node.captures)
+    ) {
       const rest = decodeRest(parts, index, this.encoded);
       if (rest) {
         this.consider(node.prefix, depth, node.captures, start, PREFIX, rest);
@@ -299,39 +317,48 @@ class Dispatcher {
   /**
    * Whether a match that consumed `len` characters would beat the best match
    * so far: the match that consumed the most input wins, then an exact match
-   * beats a prefix route, then the match with fewer captures wins.
+   * beats a prefix route, then the match with fewer captures wins. Between
+   * variants of the same path, the path's own order breaks a tie, so that the
+   * result doesn't depend on which other routes are in the trie.
    */
-  isBetter(len: number, kind: number, captures: number): boolean {
-    if (!this.handler || len > this.consumed) return true;
+  isBetter(route: Route, len: number, kind: number, captures: number): boolean {
+    const best = this.route;
+    if (!best || len > this.consumed) return true;
     if (len < this.consumed) return false;
     if (kind !== this.kind) return kind > this.kind;
-    return captures < this.captures;
+    if (captures !== this.captures) return captures < this.captures;
+    return route.path === best.path && route.rank < best.rank;
   }
 
   consider(
-    handler: AnyHandler,
+    route: Route,
     depth: number,
     captures: number,
     len: number,
     kind: number,
     rest: string[] | null,
   ) {
-    if (!this.isBetter(len, kind, captures)) return;
+    if (!this.isBetter(route, len, kind, captures)) return;
     this.consumed = len;
     this.kind = kind;
     this.captures = captures;
-    this.handler = handler;
+    this.route = route;
     this.rest = rest;
     this.matchData = this.dataStack.slice(0, depth);
   }
 
-  /** The result for the best match. Only valid once `handler` is set. */
+  /** The result for the best match. Only valid once `route` is set. */
   match(): MatchSuccess {
     const matchData = this.matchData;
+    const nestData = this.route?.nestData;
     let data: ValidData = null;
-    for (let i = 0; i < matchData.length; i++) {
-      const d = matchData[i];
-      if (d) data = Object.assign(data ?? {}, d);
+    if (nestData) {
+      data = nestData(matchData);
+    } else {
+      for (let i = 0; i < matchData.length; i++) {
+        const d = matchData[i];
+        if (d) data = Object.assign(data ?? {}, d);
+      }
     }
     const rest = this.rest ?? [];
     return {

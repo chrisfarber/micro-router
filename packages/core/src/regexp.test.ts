@@ -102,7 +102,6 @@ describe("regexp", () => {
   it("accepts a capture count", () => {
     const seg = regexp("v", /a/, { captures: 0 });
     expect(seg.captures).toBe(0);
-    expect(path("x", seg).captures).toBe(0);
   });
 
   it("works in a router", () => {

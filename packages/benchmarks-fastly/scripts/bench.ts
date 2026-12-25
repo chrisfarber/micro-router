@@ -161,6 +161,23 @@ for (const variant of variants) {
       contenders,
       first,
     );
+
+    const dispatches: Samples = new Map();
+    const paths: Samples = new Map();
+    for (let r = 0; r < repeats; r++) {
+      for (const { contender, label, ms, iterations: n } of await get<
+        LoopResult[]
+      >(`/optional?iterations=${String(iterations)}`)) {
+        const samples = label.startsWith("path") ? paths : dispatches;
+        addSample(samples, label, contender, (ms * 1e6) / n);
+      }
+    }
+    printTable(
+      `${variant.name}: optional groups, compared to separate paths`,
+      ["separate", "grouped"],
+      dispatches,
+    );
+    printTable(`${variant.name}: a single path`, ["match", "make"], paths);
   } finally {
     // `fastly compute serve` starts Viceroy as a child; stop the whole group.
     process.kill(-(server.pid ?? 0), "SIGTERM");

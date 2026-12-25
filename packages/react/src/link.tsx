@@ -17,13 +17,17 @@ type DataOf<P extends Path | string> = DataOfPath<PathFrom<P>>;
 
 /**
  * Where a link goes: a path, or a string for a path without data. A path with
- * data requires its `data`.
+ * data requires its `data`, unless all of it is optional.
  */
 export type LinkTarget<P extends Path | string> = {
   to: P;
   /** Replace the current history entry instead of pushing a new one. */
   replace?: boolean;
-} & (DataOf<P> extends null ? { data?: null } : { data: DataOf<P> });
+} & (DataOf<P> extends null
+  ? { data?: null }
+  : Record<never, never> extends DataOf<P>
+    ? { data?: DataOf<P> }
+    : { data: DataOf<P> });
 
 export type LinkProps<P extends Path | string> = Omit<
   AnchorHTMLAttributes<HTMLAnchorElement>,
@@ -125,7 +129,8 @@ const useIsCurrent = (to: Path | string, href: string): boolean => {
  * A link to the current page gets `aria-current="page"`, unless
  * `aria-current` is given explicitly.
  *
- * A path with data requires its `data`, so that the URL can be built:
+ * A path with data requires its `data`, so that the URL can be built. It can
+ * only be omitted when all of it is optional:
  *
  * ```tsx
  * <Link to={MessagePath} data={{ messageId: "123" }}>...</Link>

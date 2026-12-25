@@ -1,15 +1,14 @@
-import { describe, expect, it } from "vitest";
-import { string } from "./string";
-import { path } from "./path";
-import { number } from "./number";
-import { regexp } from "./regexp";
-import { textEnum, textSegments } from "./text";
+import { describe, expect, expectTypeOf, it } from "vitest";
 import type { DataOfPath, Path } from "./definitions";
+import { number } from "./number";
+import { path } from "./path";
+import { regexp } from "./regexp";
+import { string } from "./string";
+import { textEnum, textSegments } from "./text";
 
 describe("path", () => {
   it("builds a valid path", () => {
     const p = path("a/b", string("c"), string("d"));
-    expect(p.captures).toEqual(2);
     expect(p.repr).toEqual("/a/b/:c/:d");
   });
 
@@ -32,15 +31,27 @@ describe("path", () => {
   it("empty paths with slashes", () => {
     const p1 = path("/");
     expect(p1.repr).toEqual("/");
-    expect(p1.segments).toHaveLength(0);
+    expect(p1.parts).toHaveLength(0);
 
     const p2 = path("///");
     expect(p2.repr).toEqual("/");
-    expect(p2.segments).toHaveLength(0);
+    expect(p2.parts).toHaveLength(0);
 
     const p3 = path("/", "/", "//");
     expect(p3.repr).toEqual("/");
-    expect(p3.segments).toHaveLength(0);
+    expect(p3.parts).toHaveLength(0);
+  });
+
+  it("nesting empty paths", () => {
+    const p1 = path();
+    const p2 = path(p1, path());
+    const p3 = path(path(), "hello", path());
+
+    expect(p1.repr).toEqual("/");
+    expect(p2.repr).toEqual("/");
+    expect(p3.repr).toEqual("/hello");
+
+    expectTypeOf(p3.repr).toEqualTypeOf<"/hello">();
   });
 });
 
@@ -127,9 +138,9 @@ describe("Path.match()", () => {
 describe("make/match round trips", () => {
   const roundTrip = <P extends Path>(p: P, data: DataOfPath<P>) => {
     const made = p.make(data);
-    expect([made, p.match(made)]).toEqual([
+    expect([made, p.match(made)]).toMatchObject([
       made,
-      { ok: true, data, exact: true, rest: [], captures: p.captures },
+      { ok: true, data, exact: true, rest: [] },
     ]);
     return made;
   };

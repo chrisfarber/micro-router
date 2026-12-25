@@ -1,10 +1,10 @@
-import { number, path, string } from "@micro-router/core";
+import { number, optional, path, string } from "@micro-router/core";
 import { Profiler, type ReactNode } from "react";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { Link } from "./link";
 import { useLocation } from "./hooks";
 import { renderWithNavigator } from "./test-helpers";
-import { Navigator } from "./navigator";
+import { type INavigator, Navigator } from "./navigator";
 import { NavigatorProvider } from "./provider";
 import { BrowserHistory } from "@micro-router/history";
 import { render } from "vitest-browser-react";
@@ -719,6 +719,56 @@ describe("Link", () => {
       navigator.push("#section");
       await expect.poll(targeted).toEqual("section");
       expect(navigator.location.hash).toEqual("#section");
+    });
+  });
+
+  describe("with optional groups", () => {
+    const DocsPath = path(optional("locale", string("lang")), "docs");
+
+    it("doesn't need data, and marks the current page", async () => {
+      const { page, navigator } = await renderWithNavigator(
+        <>
+          <Link to={DocsPath}>Default</Link>
+          <Link to={DocsPath} data={{ locale: { lang: "fr" } }}>
+            French
+          </Link>
+        </>,
+      );
+      const plain = page.getByRole("link", { name: "Default" });
+      const french = page.getByRole("link", { name: "French" });
+      await expect.element(plain).toHaveAttribute("href", "/docs");
+      await expect.element(french).toHaveAttribute("href", "/fr/docs");
+
+      navigator.push(DocsPath);
+      await expect.element(plain).toHaveAttribute("aria-current", "page");
+      await expect.element(french).not.toHaveAttribute("aria-current");
+
+      navigator.push(DocsPath, { locale: { lang: "fr" } });
+      await expect.element(french).toHaveAttribute("aria-current", "page");
+      await expect.element(plain).not.toHaveAttribute("aria-current");
+
+      navigator.replace(DocsPath);
+      await expect.element(plain).toHaveAttribute("aria-current", "page");
+    });
+
+    it("still needs the data that isn't optional", () => {
+      const PagePath = path(DocsPath, string("page"));
+      // only type checked, never called
+      const _calls = (nav: INavigator) => {
+        nav.push(PagePath, { page: "a" });
+        // @ts-expect-error `page` is required
+        nav.push(PagePath);
+        // @ts-expect-error `page` is required
+        nav.replace(PagePath, { locale: { lang: "fr" } });
+      };
+      const links = [
+        <Link key="ok" to={PagePath} data={{ page: "a" }} />,
+        // @ts-expect-error `page` is required
+        <Link key="missing" to={PagePath} />,
+        // @ts-expect-error `page` is required
+        <Link key="partial" to={PagePath} data={{ locale: { lang: "fr" } }} />,
+      ];
+      expect(links).toHaveLength(3);
     });
   });
 });

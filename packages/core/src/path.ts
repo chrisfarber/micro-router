@@ -1,140 +1,161 @@
 import type {
-  MatchResultForPath,
+  MatchResult,
+  Optional,
+  Part,
   Path,
   Segment,
   ValidData,
+  Variant,
 } from "./definitions";
 import {
   decodeDataSegment,
   decodePath,
   decodeRest,
   decodeSegment,
-  encodeDataSegment,
-  encodeSegment,
 } from "./encoding";
 import type { DecodeResult } from "./prism";
+import { countCaptures, segmentsMaker } from "./segment";
 import { textEqual, textSegments, type TextSegments } from "./text";
-import { make, type Prettify, type StripLeadingSlash } from "./util";
+import { make, type Prettify } from "./util";
 
-type PathInput = Segment | Segment[] | string | Path;
+type PathInput = Optional | Segment | Segment[] | string | Path;
 type PathInputs = PathInput[];
 
-type JoinRepr<L extends string, R extends string> = R extends ""
-  ? L
-  : L extends ""
-    ? R
-    : `${L}/${R}`;
+/**
+ * Two parts of a path can't store data under the same key: one would overwrite
+ * the other. The merged type then names the duplicate, so that using the
+ * path's data is a type error that explains itself.
+ */
+type MergeData<Acc, D> = D extends null
+  ? Acc
+  : Acc extends null
+    ? D
+    : keyof Acc & keyof D extends never
+      ? Acc & D
+      : DuplicateKey<keyof Acc & keyof D & string>;
+type DuplicateKey<K extends string> = {
+  [k in `Duplicate path data key: ${K}`]: never;
+};
 
-type MergeData<Acc, D> = D extends null ? Acc : Acc extends null ? D : Acc & D;
-
-type Build<
+export type Build<
   Is extends PathInputs,
   Repr extends string = "",
   Data = null,
 > = Is extends [infer I, ...infer Rest extends PathInputs]
   ? I extends string
     ? Build<[...TextSegments<I>, ...Rest], Repr, Data>
-    : I extends Segment | Path
-      ? Build<
-          Rest,
-          JoinRepr<Repr, StripLeadingSlash<I["repr"]>>,
-          MergeData<Data, I["_data"]>
-        >
-      : I extends Segment[]
-        ? Build<[...I, ...Rest], Repr, Data>
-        : never
+    : I extends Optional
+      ? Build<Rest, `${Repr}${I["repr"]}`, MergeData<Data, I["_data"]>>
+      : I extends Segment
+        ? Build<Rest, `${Repr}/${I["repr"]}`, MergeData<Data, I["_data"]>>
+        : I extends Segment[]
+          ? Build<[...I, ...Rest], Repr, Data>
+          : I extends Path
+            ? Build<
+                Rest,
+                I["repr"] extends "/" ? Repr : `${Repr}${I["repr"]}`,
+                MergeData<Data, I["_data"]>
+              >
+            : never
   : {
-      repr: Repr extends "" ? "/" : `/${Repr}`;
+      repr: Repr extends "" ? "/" : Repr;
       data: Data extends null ? null : Prettify<Data>;
     };
 
 const isPath = (maybePath: unknown): maybePath is Path =>
   typeof maybePath === "object" &&
   maybePath !== null &&
-  "segments" in maybePath &&
-  Array.isArray(maybePath.segments);
+  "parts" in maybePath &&
+  Array.isArray(maybePath.parts);
 
 /* @__NO_SIDE_EFFECTS__ */
 export const path = <const Inputs extends PathInputs>(
-  ...parts: Inputs
+  ...inputs: Inputs
 ): Path<Build<Inputs>["repr"], Build<Inputs>["data"]> => {
-  let path = "";
-  let captures = 0;
-  const segments: Segment[] = parts.flatMap(input => {
+  const parts: Part[] = inputs.flatMap((input): Part | Part[] => {
     if (typeof input === "string") {
       return textSegments(input);
     }
     if (isPath(input)) {
-      return input.segments;
+      return input.parts;
     }
     return input;
   });
-  for (const segment of segments) {
-    path = `${path}/${segment.repr}`;
-    captures += segment.captures;
+
+  let repr = "";
+  let group: Optional | null = null;
+  for (const part of parts) {
+    if (part.type === "optional") {
+      group = part;
+      repr += part.repr;
+    } else {
+      repr += `/${part.repr}`;
+    }
   }
-  if (!path) path = "/";
-  const texts = segments.map(segment =>
-    segment.type === "text" ? `/${encodeSegment(segment.text)}` : "",
-  );
+
+  let variants: Variant[];
+  let makeUrl: (data: unknown) => string;
+  if (group) {
+    ({ variants, make: makeUrl } = group.expand(parts));
+  } else {
+    const segments = parts as Segment[];
+    variants = [
+      { segments, nestData: null, captures: countCaptures(segments) },
+    ];
+    makeUrl = segmentsMaker(segments);
+  }
+
   const p: Path = make({
-    repr: path,
-    captures,
-    segments,
-    make: data => makeSegments(segments, texts, data),
-    match: str => matchPath(p, str),
+    repr: repr || "/",
+    parts,
+    variants,
+    make: (data?: unknown) => makeUrl(data) || "/",
+    match: str => matchPath(variants, str),
   });
   // oxlint-disable-next-line typescript/no-unsafe-return
   return p as Path<Build<Inputs>["repr"]>;
 };
 
-const makeSegments = (
-  segments: Segment[],
-  texts: string[],
-  data: unknown,
-): string => {
-  if (segments.length === 0) {
-    return "/";
-  }
-  let out = "";
-  for (let i = 0; i < segments.length; i++) {
-    const segment = segments[i];
-    if (!segment) continue;
-    switch (segment.type) {
-      case "text": {
-        out += texts[i] ?? "";
-        break;
-      }
-      case "data": {
-        out += `/${encodeDataSegment(segment.codec.encode(data))}`;
-        break;
-      }
-      default:
-        segment satisfies never;
-    }
-  }
-  return out;
-};
-
-const matchPath = <P extends Path>(
-  path: P,
-  input: string,
-): MatchResultForPath<P> => {
+const matchPath = (variants: Variant[], input: string): MatchResult => {
   // only a path containing escapes needs to be decoded
   const encoded = input.includes("%");
-  const pathString = encoded ? decodePath(input) : input;
-  const len = pathString.length;
-  let pos = 0;
-  let data: ValidData = null;
-  for (const segment of path.segments) {
-    while (pos < len && pathString[pos] === "/") pos++;
-    if (pos >= len) {
-      return { ok: false };
-    }
-    let end = pathString.indexOf("/", pos);
-    if (end === -1) end = len;
-    const part = pathString.slice(pos, end);
-    pos = end;
+  const parts = splitPath(encoded ? decodePath(input) : input);
+  for (let i = 0; i < variants.length; i++) {
+    const variant = variants[i];
+    if (!variant || variant.segments.length > parts.length) continue;
+    const result = matchVariant(variant, encoded, parts);
+    // the variants are sorted, so the first match is the best one
+    if (result.ok) return result;
+  }
+  return { ok: false };
+};
+
+/** The segments of `path`, without the empty ones. */
+const splitPath = (path: string): string[] => {
+  const parts: string[] = [];
+  const all = path.split("/");
+  for (let i = 0; i < all.length; i++) {
+    const part = all[i];
+    if (part) parts.push(part);
+  }
+  return parts;
+};
+
+/** Match a variant against `parts`, which has at least as many segments. */
+const matchVariant = (
+  variant: Variant,
+  encoded: boolean,
+  parts: string[],
+): MatchResult => {
+  const { segments, nestData, captures } = variant;
+  let data: Record<string, unknown> | null = null;
+  // with groups, the data of each segment, to be nested at the end
+  const segmentData: ValidData[] | null = nestData ? [] : null;
+  for (let i = 0; i < segments.length; i++) {
+    const segment = segments[i];
+    const part = parts[i];
+    if (!segment) continue;
+    if (part === undefined) return { ok: false };
     switch (segment.type) {
       case "text": {
         if (!textEqual(part, segment.text, segment.caseSensitive)) {
@@ -148,6 +169,7 @@ const matchPath = <P extends Path>(
             return { ok: false };
           }
         }
+        segmentData?.push(null);
         break;
       }
       case "data": {
@@ -159,8 +181,11 @@ const matchPath = <P extends Path>(
         if (!decoded.ok) {
           return { ok: false };
         }
-        // oxlint-disable-next-line unicorn/no-useless-fallback-in-spread -- tsc rejects spreading the ValidData union without it
-        data = { ...(data ?? {}), ...decoded.data };
+        if (segmentData) {
+          segmentData.push(decoded.data);
+        } else if (decoded.data) {
+          data = Object.assign(data ?? {}, decoded.data);
+        }
         break;
       }
       default:
@@ -168,15 +193,15 @@ const matchPath = <P extends Path>(
     }
   }
 
-  const rest = decodeRest(pathString.slice(pos).split("/"), 0, encoded);
+  const rest = decodeRest(parts, segments.length, encoded);
   if (rest === null) {
     return { ok: false };
   }
   return {
     ok: true,
-    data,
+    data: nestData && segmentData ? nestData(segmentData) : data,
     exact: rest.length === 0,
     rest,
-    captures: path.captures,
+    captures,
   };
 };

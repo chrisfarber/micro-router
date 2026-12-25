@@ -13,9 +13,16 @@
  * - `/?iterations=N` times N dispatches of each request, per contender.
  * - `/first?contender=I` times the first dispatch of each request for one
  *   contender, in an instance that hasn't dispatched anything yet.
+ * - `/optional?iterations=N` times what optional groups cost: routing with
+ *   them or with separate paths, and `match()` and `make()` on their own.
  */
 import type { Match } from "@micro-router/benchmarks/src/contenders/contender.ts";
 import { contenders } from "@micro-router/benchmarks/src/contenders/index.ts";
+import {
+  makeSingle,
+  makeSuites,
+  requests as optionalRequests,
+} from "@micro-router/benchmarks/src/optional-suite.ts";
 import {
   honoRequests,
   honoRoutes,
@@ -79,6 +86,29 @@ const timeFirst = (index: number) => {
   });
 };
 
+const timeOptional = (iterations: number) => {
+  const suites = makeSuites();
+  const single = makeSingle();
+  const time = (contender: string, label: string, f: () => unknown) => {
+    let sink = 0;
+    const start = performance.now();
+    for (let i = 0; i < iterations; i++) if (f()) sink++;
+    const ms = performance.now() - start;
+    return { contender, label, ms, iterations, sink };
+  };
+  return [
+    ...optionalRequests.flatMap(({ label, url }) =>
+      suites.map(({ name, dispatch }) =>
+        time(name, `dispatch: ${label}`, () => dispatch(url)),
+      ),
+    ),
+    ...single.flatMap(({ label, path, url, data }) => [
+      time("match", `path: ${label}`, () => path.match(url)),
+      time("make", `path: ${label}`, () => path.make(data)),
+    ]),
+  ];
+};
+
 const handle = (request: Request) => {
   const url = new URL(request.url);
   try {
@@ -88,6 +118,9 @@ const handle = (request: Request) => {
       body = timeLoops(iterations);
     } else if (url.pathname === "/first") {
       body = timeFirst(Number(url.searchParams.get("contender") ?? 0));
+    } else if (url.pathname === "/optional") {
+      const iterations = Number(url.searchParams.get("iterations") ?? 2000);
+      body = timeOptional(iterations);
     } else if (url.pathname === "/contenders") {
       body = dispatchers.map(({ name }) => name);
     } else {

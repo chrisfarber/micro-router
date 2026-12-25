@@ -19,3 +19,14 @@ const generic = <P extends Path>(base: P) => path(base, string("id"));
 const fromGeneric = generic(path("users", string("org")));
 expectTrue<Equal<(typeof fromGeneric)["repr"], "/users/:org/:id">>();
 expectTrue<Equal<(typeof fromGeneric)["_data"], { org: string; id: string }>>();
+
+// two parts that would store data under the same key are reported
+type Duplicate<K extends string> = {
+  [k in `Duplicate path data key: ${K}`]: never;
+};
+const duplicate = path(string("id"), "x", string("id"));
+expectTrue<Equal<(typeof duplicate)["_data"], Duplicate<"id">>>();
+const nestedDuplicate = path(path("users", string("id")), string("id"));
+expectTrue<Equal<(typeof nestedDuplicate)["_data"], Duplicate<"id">>>();
+const genericDuplicate = generic(path("users", string("id")));
+expectTrue<Equal<(typeof genericDuplicate)["_data"], Duplicate<"id">>>();

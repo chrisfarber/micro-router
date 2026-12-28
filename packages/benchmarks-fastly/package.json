@@ -5,8 +5,8 @@
   "type": "module",
   "scripts": {
     "typecheck": "tsc -b",
-    "build:wasm": "js-compute-runtime src/index.ts bin/main.wasm",
-    "build:wasm:aot": "js-compute-runtime --enable-aot src/index.ts bin/main-aot.wasm",
+    "build:wasm": "js-compute-runtime --disable-aot src/index.ts bin/main.wasm",
+    "build:wasm:aot": "js-compute-runtime src/index.ts bin/main-aot.wasm",
     "bench:fastly": "node scripts/bench.ts"
   },
   "dependencies": {

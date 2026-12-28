@@ -10,10 +10,10 @@ allowBuilds:
 
 catalog:
   "@vitest/browser-playwright": ^5.1.2
-  playwright: 1.65.1
+  playwright: 1.66.1
   rollup-plugin-visualizer: ^5.14.0
-  tsdown: ^0.23.7
+  tsdown: ^0.23.13
   typescript: ^7.1.2
-  vite: ^8.4.0
+  vite: ^8.4.6
   vitest: ^5.1.2
   vitest-browser-react: ^2.3.0

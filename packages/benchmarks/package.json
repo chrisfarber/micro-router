@@ -14,7 +14,7 @@
   },
   "dependencies": {
     "@micro-router/core": "workspace:^",
-    "hono": "^4.13.22",
+    "hono": "^5.0.6",
     "mitata": "^1.0.34"
   },
   "devDependencies": {

@@ -12,10 +12,10 @@
   "dependencies": {
     "@micro-router/benchmarks": "workspace:^",
     "@micro-router/core": "workspace:^",
-    "hono": "^4.13.22"
+    "hono": "^5.0.6"
   },
   "devDependencies": {
-    "@fastly/js-compute": "^4.4.0",
+    "@fastly/js-compute": "^4.4.2",
     "typescript": "catalog:"
   }
 }

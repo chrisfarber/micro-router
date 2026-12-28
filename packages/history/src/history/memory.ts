@@ -8,7 +8,11 @@ const DEFAULT_LOCATION: Location = {
 
 /** Like a browser, a relative path is resolved against the current location. */
 const parsePath = (path: string, from: Location): Location => {
-  const base = new URL(from.pathname + from.search + from.hash, "http://base");
+  const base = new URL("http://base");
+  // assigned, because `new URL()` would read a pathname like "//foo" as a host
+  base.pathname = from.pathname;
+  base.search = from.search;
+  base.hash = from.hash;
   const url = new URL(path, base);
   return {
     pathname: url.pathname,

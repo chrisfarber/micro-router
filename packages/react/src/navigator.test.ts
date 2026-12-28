@@ -33,6 +33,26 @@ describe("Navigator", () => {
       expect(navigator.location.pathname).toBe("/page-one");
     });
 
+    it("navigates when the current pathname starts with //", () => {
+      for (const pathname of ["//", "//foo", "//a:b"]) {
+        const history = new MemoryHistory();
+        history.replace({ pathname, search: "", hash: "" });
+        const navigator = new Navigator(history);
+
+        navigator.push("");
+        expect(history.history).toHaveLength(1);
+
+        navigator.push("?q=1");
+        navigator.push("?q=1");
+        expect(navigator.location).toMatchObject({ pathname, search: "?q=1" });
+        expect(history.history).toHaveLength(2);
+
+        navigator.push("/home");
+        expect(navigator.location.pathname).toBe("/home");
+        expect(history.history).toHaveLength(3);
+      }
+    });
+
     it("does not push duplicate entries when pathname and search match", () => {
       const history = new MemoryHistory();
       const navigator = new Navigator(history);

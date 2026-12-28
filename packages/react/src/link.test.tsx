@@ -6,7 +6,7 @@ import { useLocation } from "./hooks";
 import { renderWithNavigator } from "./test-helpers";
 import { type INavigator, Navigator } from "./navigator";
 import { NavigatorProvider } from "./provider";
-import { BrowserHistory } from "@micro-router/history";
+import { BrowserHistory, MemoryHistory } from "@micro-router/history";
 import { render } from "vitest-browser-react";
 import { userEvent } from "vitest/browser";
 
@@ -425,6 +425,36 @@ describe("Link", () => {
       expect(current(page, "Elsewhere")).toBeNull();
     });
 
+    it("renders when the current pathname starts with //", async () => {
+      for (const pathname of ["//", "//foo", "//a:b"]) {
+        const history = new MemoryHistory();
+        history.replace({ pathname, search: "", hash: "" });
+        const page = await render(
+          <NavigatorProvider navigator={new Navigator(history)}>
+            <Link to="/foo">Foo</Link>
+            <Link to="?page=2">Next</Link>
+          </NavigatorProvider>,
+        );
+        const foo = page.getByRole("link", { name: "Foo" });
+        const next = page.getByRole("link", { name: "Next" });
+        await expect.element(foo).not.toHaveAttribute("aria-current");
+        await expect.element(next).toHaveAttribute("aria-current", "page");
+        await page.unmount();
+      }
+    });
+
+    it("renders when the current pathname has no leading slash", async () => {
+      const history = new MemoryHistory();
+      history.replace({ pathname: "foo", search: "", hash: "" });
+      const page = await render(
+        <NavigatorProvider navigator={new Navigator(history)}>
+          <Link to="/foo">Foo</Link>
+        </NavigatorProvider>,
+      );
+      const foo = page.getByRole("link", { name: "Foo" });
+      await expect.element(foo).toHaveAttribute("aria-current", "page");
+    });
+
     it("uses aria-current when it's given", async () => {
       const { page } = await renderWithNavigator(
         <>
@@ -515,6 +545,21 @@ describe("Link", () => {
       expect(intercepted).toEqual([false]);
       expect(navigator.location.pathname).toEqual("/start");
     });
+
+    it.each(["//a:b", "http://"])(
+      "renders links to the invalid url %s, and leaves them alone",
+      async to => {
+        const { anchor, navigator } = await renderLink(
+          <Link to={to}>Invalid</Link>,
+        );
+        expect(anchor.getAttribute("href")).toEqual(to);
+        expect(anchor.hasAttribute("aria-current")).toBe(false);
+
+        click(anchor);
+        expect(intercepted).toEqual([false]);
+        expect(navigator.location.pathname).toEqual("/start");
+      },
+    );
 
     it("leaves links that open in another target alone", async () => {
       const { anchor, navigator } = await renderLink(

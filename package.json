@@ -17,18 +17,18 @@
     "docs:build": "pnpm dlx --package typedoc@0.28.20 --package typescript@6.0.3 typedoc"
   },
   "devDependencies": {
-    "@changesets/cli": "^3.0.3",
-    "@types/node": "^26.6.11",
-    "oxfmt": "^0.80.0",
-    "oxlint": "^1.95.0",
-    "oxlint-tsgolint": "^7.0.2009",
+    "@changesets/cli": "^3.2.0",
+    "@types/node": "^26.6.12",
+    "oxfmt": "^0.84.0",
+    "oxlint": "^1.99.0",
+    "oxlint-tsgolint": "^7.1.2000",
     "playwright": "catalog:",
     "typescript": "catalog:"
   },
   "devEngines": {
     "packageManager": {
       "name": "pnpm",
-      "version": "12.23.0",
+      "version": "12.31.0",
       "onFail": "download"
     }
   }

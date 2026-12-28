@@ -1,39 +1,19 @@
 # micro-router
 
-A small, TypeScript-first routing library that allows you to define the paths of
-your application as values. These values allow you to type-safely parse data
-from and construct path strings.
+A small, type-safe routing library for TypeScript that:
 
-You can use this router in any JS runtime, and React bindings are available for
-building web apps.
+- has zero dependencies
+- is highly tree-shakable
+- has bindings for React 19
+- doesn't rely on codegen
+- works in any JS runtime
 
 ## Why?
 
-Other JavaScript routers have you define your paths as strings, such as
-`"/documents/:documentId"`. Generally speaking, this works.
-
-But it's not without some downsides:
-
-- It's error prone. You end up scattering strings and string constructors around
-  your codebase.
-- It's tedious. The code that would like to link to a path ends up needing to
-  know how to construct its string representation and safely embed data into it.
-- Routes must manually parse their data. If your path params include numbers,
-  UUIDs, dates, or other non-string data, your component is left to handle
-  parsing and validating on its own. This happens _after_ the routing decisions
-  have been made, so there's no easy way to backtrack and try a different route
-  if your data fails to validate.
-- It's another mini language to learn. Simple string params are easy, but syntax
-  gets more complicated once you want to do things like introduce regexps.
-
-`micro-router` intentionally takes a different approach, and asks the questions:
-
-- What if you could represent your application's paths as _values_ that
-  encapsulate strong type information along with the functionality to
-  bidirectionally convert between the path's string representation and the data
-  that can be parsed from it?
-- What if everything else was essentially react-router v5?
-- What if we had no external dependencies? (excepting, optionally, react)
+What if you could represent your application's paths as _values_ that
+encapsulate strong type information along with the functionality to
+bidirectionally convert between the path's string representation and the data
+that can be parsed from it?
 
 These path values could then be composed to establish the relationship between
 paths and their nested paths, and, even more importantly, can be woven
@@ -59,8 +39,8 @@ integration.
 ## By Example
 
 The `@micro-router/core` package has zero dependencies and contains a DSL for
-defining paths. It's agnostic of any framework — or even whether it's running in
-the browser or elsewhere:
+defining paths and routers. It's agnostic of any framework — or even whether
+it's running in the browser or elsewhere:
 
 ```ts
 import { path, string, number } from "@micro-router/core";
@@ -85,66 +65,11 @@ ServiceVersionPath.make({ version: 101 });
 
 In addition to `string` and `number`, the core package provides `textEnum` for
 matching against a fixed set of options, `regexp` for custom patterns, and
-`dataSegment()` for arbitrary parsing logic.
+`dataSegment` for arbitrary parsing logic.
 
-#### Optional groups
-
-Part of a path can be optional. Give the group a key, followed by the text and
-segments in it:
-
-```ts
-import { optional, path, textEnum } from "@micro-router/core";
-
-const locale = textEnum({ key: "lang", options: ["en", "fr"] });
-const DocsPath = path(
-  optional("locale", locale),
-  "docs",
-  optional("print", "print"),
-);
-
-DocsPath.match("/fr/docs").data;
-// => { locale: { lang: "fr" } }
-DocsPath.match("/docs/print").data;
-// => { print: true }
-DocsPath.match("/docs").data;
-// => {}
-
-DocsPath.make({ locale: { lang: "en" }, print: true });
-// => "/en/docs/print"
-DocsPath.make();
-// => "/docs"
-```
-
-Either all of a group is present, or none of it is. Its data is nested under its
-key, or is `true` if the group captures no data. A group that isn't present has
-no key in the data.
-
-If a URL could match a path in more than one way, the match that consumes the
-most of it wins, then the one with the fewest dynamic captures, then the one
-with the most text, and finally the one with the earliest group. So avoid
-putting groups next to each other when they could match the same text: a URL
-made for one could be matched as the other.
-
-Groups are meant for parts that vary independently of each other. When one part
-only makes sense after another, compose separate paths instead:
-
-```ts
-import { number, path } from "@micro-router/core";
-
-const YearPath = path("archive", number("year"));
-const MonthPath = path(YearPath, number("month"));
-```
-
-Each group doubles the number of combinations a path can match, so use only a
-few in one path.
-
-One nice thing about routing with strings is that it's not ambiguous; when
-you're reading code that links to a route, you'll see (at least partially)
-reified path strings.
-
-Therefore, micro-router's DSL also preserves this context by rolling a
-human-readable representation into the type system itself. Whenever you hover
-over a Path, you will see this representation along with the type of its data.
+For readability, each path constructs a human-readable representation into the
+type system itself. Whenever you hover over a Path, you will see this
+representation along with the type of its data.
 
 ```ts
 // hover your mouse cursor over any reference to this:
@@ -425,16 +350,56 @@ The hash, and the whole query string, are accessible via `useLocation()`. They
 can also be passed to `navigator.push()` and `navigator.replace()` as part of
 the path string.
 
-## Status
+### Optional groups
 
-This project is experimental. The core concepts are well-tested and the code is
-solid, but it hasn't yet been used in production. The API, particularly the
-React package, may see breaking changes, although none are currently planned.
+Part of a path can be optional. Give the group a key, followed by the text and
+segments in it:
 
-The idea behind micro-router has been kicking around in my mind for a couple of
-years. I finally published it because I'm genuinely curious whether others find
-this approach to routing compelling, misguided, or somewhere in between.
-Feedback, issues, and pull requests are welcome.
+```ts
+import { optional, path, textEnum } from "@micro-router/core";
+
+const locale = textEnum({ key: "lang", options: ["en", "fr"] });
+const DocsPath = path(
+  optional("locale", locale),
+  "docs",
+  optional("print", "print"),
+);
+
+DocsPath.match("/fr/docs").data;
+// => { locale: { lang: "fr" } }
+DocsPath.match("/docs/print").data;
+// => { print: true }
+DocsPath.match("/docs").data;
+// => {}
+
+DocsPath.make({ locale: { lang: "en" }, print: true });
+// => "/en/docs/print"
+DocsPath.make();
+// => "/docs"
+```
+
+Either all of a group is present, or none of it is. Its data is nested under its
+key, or is `true` if the group captures no data. A group that isn't present has
+no key in the data.
+
+If a URL could match a path in more than one way, the match that consumes the
+most of it wins, then the one with the fewest dynamic captures, then the one
+with the most text, and finally the one with the earliest group. So avoid
+putting groups next to each other when they could match the same text: a URL
+made for one could be matched as the other.
+
+Groups are meant for parts that vary independently of each other. When one part
+only makes sense after another, compose separate paths instead:
+
+```ts
+import { number, path } from "@micro-router/core";
+
+const YearPath = path("archive", number("year"));
+const MonthPath = path(YearPath, number("month"));
+```
+
+Each group doubles the number of combinations a path can match, so use only a
+few in one path.
 
 ## Further reading
 

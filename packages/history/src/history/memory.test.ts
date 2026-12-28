@@ -117,4 +117,26 @@ describe("MemoryHistory", () => {
       hash: "",
     });
   });
+
+  it("resolves paths when the current pathname has no leading slash", () => {
+    for (const pathname of ["foo", ":invalid", "@evil.com/bar"]) {
+      history.replace({ pathname, search: "", hash: "" });
+      history.replace("?q=1");
+      expect(history.location).toEqual({
+        pathname: `/${pathname}`,
+        search: "?q=1",
+        hash: "",
+      });
+    }
+  });
+
+  it("resolves paths when the current pathname starts with //", () => {
+    for (const pathname of ["//", "//foo/bar", "//a:b"]) {
+      history.replace({ pathname, search: "", hash: "" });
+      history.replace("?q=1");
+      expect(history.location).toEqual({ pathname, search: "?q=1", hash: "" });
+      history.replace("/home");
+      expect(history.location.pathname).toBe("/home");
+    }
+  });
 });

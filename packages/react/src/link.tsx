@@ -41,10 +41,19 @@ type ClientSideNavigation = {
   onClick: (e: MouseEvent) => void;
 };
 
+/** Like `new URL()`, but returns `null` if the URL isn't valid. */
+const parseUrl = (url: string, base: string | URL): URL | null => {
+  try {
+    return new URL(url, base);
+  } catch {
+    return null;
+  }
+};
+
 /**
  * Whether a click should be left for the browser to handle: it was already
  * handled, it isn't a plain left click, the anchor opens elsewhere or downloads
- * a file, or the link goes to another origin.
+ * a file, or the link goes to another origin or isn't a valid URL.
  */
 const leftToBrowser = (e: MouseEvent, href: string): boolean => {
   if (e.defaultPrevented || e.button !== 0) return true;
@@ -54,7 +63,8 @@ const leftToBrowser = (e: MouseEvent, href: string): boolean => {
     if (el.target !== "" && el.target !== "_self") return true;
     if (el.hasAttribute("download")) return true;
   }
-  return new URL(href, window.location.href).origin !== window.location.origin;
+  const url = parseUrl(href, window.location.href);
+  return url?.origin !== window.location.origin;
 };
 
 /**
@@ -118,9 +128,11 @@ const useIsCurrent = (
   const isCurrent = useCallback(() => {
     if (typeof to === "string") {
       const { pathname } = nav.location;
-      const base = new URL(pathname, window.location.origin);
-      const url = new URL(to, base);
-      return url.origin === base.origin && url.pathname === base.pathname;
+      const base = new URL(window.location.origin);
+      // assigned, because `new URL()` would read a pathname like "//foo" as a host
+      base.pathname = pathname;
+      const url = parseUrl(to, base);
+      return url?.origin === base.origin && url.pathname === base.pathname;
     }
     const match = to.match(
       withSearch ? relevantLocation(to, nav.location) : nav.location.pathname,

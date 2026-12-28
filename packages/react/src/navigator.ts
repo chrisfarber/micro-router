@@ -106,7 +106,11 @@ export class Navigator implements INavigator {
 
   /** Whether `target`, resolved against the current location, is the same. */
   private isCurrentLocation(target: string): boolean {
-    const base = new URL(this.currentLocationString(), "http://base");
+    const base = new URL("http://base");
+    // assigned, because `new URL()` would read a pathname like "//foo" as a host
+    base.pathname = this._location.pathname;
+    base.search = this._location.search;
+    base.hash = this._location.hash;
     const url = new URL(target, base);
     return (
       url.origin === base.origin &&

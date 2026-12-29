@@ -21,8 +21,8 @@ jobs:
       - name: Install Playwright browsers
         run: pnpm exec playwright install --with-deps
 
-      - run: pnpm turbo build
-      - run: pnpm turbo typecheck
+      - run: pnpm build
+      - run: pnpm -r typecheck
       - run: pnpm exec oxlint
       - run: pnpm exec oxfmt --check
-      - run: pnpm turbo test
+      - run: pnpm -r test

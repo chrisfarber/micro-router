@@ -6,14 +6,14 @@
   },
   "type": "module",
   "scripts": {
-    "typecheck": "turbo typecheck",
-    "test": "turbo test",
-    "bench": "turbo bench",
-    "bench:cold": "turbo bench:cold",
-    "lint": "turbo build && oxlint",
+    "typecheck": "pnpm build && pnpm -r typecheck",
+    "test": "pnpm build && pnpm -r test",
+    "bench": "pnpm build && pnpm -r bench",
+    "bench:cold": "pnpm build && pnpm -r bench:cold",
+    "lint": "pnpm build && oxlint",
     "format": "oxfmt",
     "format:check": "oxfmt --check",
-    "build": "turbo build",
+    "build": "pnpm -r build",
     "docs:build": "pnpm dlx --package typedoc@0.28.20 --package typescript@6.0.3 typedoc"
   },
   "devDependencies": {
@@ -23,7 +23,6 @@
     "oxlint": "^1.95.0",
     "oxlint-tsgolint": "^7.0.2009",
     "playwright": "catalog:",
-    "turbo": "^2.11.13",
     "typescript": "catalog:"
   },
   "devEngines": {

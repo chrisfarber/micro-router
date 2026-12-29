@@ -63,9 +63,24 @@ describe("useLocation with a custom navigator", () => {
       get location() {
         return real.location;
       },
+      get length() {
+        return real.length;
+      },
+      get scrollRestoration() {
+        return real.scrollRestoration;
+      },
+      set scrollRestoration(value) {
+        real.scrollRestoration = value;
+      },
       listen: listener => real.listen(listener),
       go: offset => {
         real.go(offset);
+      },
+      back: () => {
+        real.back();
+      },
+      forward: () => {
+        real.forward();
       },
       push: (target: string) => {
         real.push(target);
@@ -96,12 +111,27 @@ describe("useLocation subscriptions", () => {
       get location() {
         return real.location;
       },
+      get length() {
+        return real.length;
+      },
+      get scrollRestoration() {
+        return real.scrollRestoration;
+      },
+      set scrollRestoration(value) {
+        real.scrollRestoration = value;
+      },
       listen: listener => {
         subscriptions += 1;
         return real.listen(listener);
       },
       go: offset => {
         real.go(offset);
+      },
+      back: () => {
+        real.back();
+      },
+      forward: () => {
+        real.forward();
       },
       push: (target: string) => {
         real.push(target);

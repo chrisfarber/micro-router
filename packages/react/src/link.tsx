@@ -7,7 +7,7 @@ import {
   type MouseEvent,
   type Ref,
 } from "react";
-import { useNavigator } from "./provider";
+import { useNavigator, useWindow } from "./provider";
 import { relevantLocation } from "./relevant-location";
 
 type PathFrom<P extends Path | string> = P extends Path
@@ -24,6 +24,8 @@ export type LinkTarget<P extends Path | string> = {
   to: P;
   /** Replace the current history entry instead of pushing a new one. */
   replace?: boolean;
+  /** History state to associate with the navigation entry. */
+  state?: unknown;
 } & (InputFor<P> extends null
   ? { data?: null }
   : Record<never, never> extends InputFor<P>
@@ -50,21 +52,33 @@ const parseUrl = (url: string, base: string | URL): URL | null => {
   }
 };
 
+const isAnchorElement = (
+  el: EventTarget | null,
+  win: Window,
+): el is HTMLAnchorElement => {
+  const WinAnchor = (win as Partial<typeof globalThis>).HTMLAnchorElement;
+  if (WinAnchor && el instanceof WinAnchor) return true;
+  return (
+    typeof globalThis.HTMLAnchorElement !== "undefined" &&
+    el instanceof globalThis.HTMLAnchorElement
+  );
+};
+
 /**
  * Whether a click should be left for the browser to handle: it was already
  * handled, it isn't a plain left click, the anchor opens elsewhere or downloads
  * a file, or the link goes to another origin or isn't a valid URL.
  */
-const leftToBrowser = (e: MouseEvent, href: string): boolean => {
+const leftToBrowser = (e: MouseEvent, href: string, win: Window): boolean => {
   if (e.defaultPrevented || e.button !== 0) return true;
   if (e.metaKey || e.altKey || e.ctrlKey || e.shiftKey) return true;
   const el = e.currentTarget;
-  if (el instanceof HTMLAnchorElement) {
+  if (isAnchorElement(el, win)) {
     if (el.target !== "" && el.target !== "_self") return true;
     if (el.hasAttribute("download")) return true;
   }
-  const url = parseUrl(href, window.location.href);
-  return url?.origin !== window.location.origin;
+  const url = parseUrl(href, win.location.href);
+  return url?.origin !== win.location.origin;
 };
 
 /**
@@ -80,27 +94,30 @@ const leftToBrowser = (e: MouseEvent, href: string): boolean => {
 export const useClientSideNavigation = <P extends Path | string>(
   target: LinkTarget<P>,
 ): ClientSideNavigation => {
-  const { to, data, replace } = target as {
+  const { to, data, replace, state } = target as {
     to: Path | string;
     data?: unknown;
     replace?: boolean;
+    state?: unknown;
   };
   const nav = useNavigator();
+  const win = useWindow();
   const href = useMemo(
     () => (typeof to === "string" ? to : to.make(data)),
     [to, data],
   );
   const onClick = useCallback(
     (e: MouseEvent) => {
-      if (leftToBrowser(e, href)) return;
+      if (leftToBrowser(e, href, win)) return;
       e.preventDefault();
+      const opts = state !== undefined ? { state } : undefined;
       if (replace) {
-        nav.replace(href);
+        nav.replace(href, opts);
       } else {
-        nav.push(href);
+        nav.push(href, opts);
       }
     },
-    [href, nav, replace],
+    [href, nav, replace, state, win],
   );
 
   return { href, onClick };
@@ -121,6 +138,7 @@ const useIsCurrent = (
   withSearch: boolean,
 ): boolean => {
   const nav = useNavigator();
+  const win = useWindow();
   const subscribe = useCallback(
     (onChange: () => void) => nav.listen(onChange),
     [nav],
@@ -128,7 +146,7 @@ const useIsCurrent = (
   const isCurrent = useCallback(() => {
     if (typeof to === "string") {
       const { pathname } = nav.location;
-      const base = new URL(window.location.origin);
+      const base = new URL(win.location.origin);
       // assigned, because `new URL()` would read a pathname like "//foo" as a host
       base.pathname = pathname;
       const url = parseUrl(to, base);
@@ -138,7 +156,7 @@ const useIsCurrent = (
       withSearch ? relevantLocation(to, nav.location) : nav.location.pathname,
     );
     return match.ok && match.exact && to.make(match.data) === href;
-  }, [nav, to, href, withSearch]);
+  }, [nav, win, to, href, withSearch]);
   return useSyncExternalStore(subscribe, isCurrent);
 };
 
@@ -168,6 +186,7 @@ export const Link = <P extends Path | string>(props: LinkProps<P>) => {
     to,
     data,
     replace,
+    state,
     onClick,
     "aria-current": ariaCurrent,
     ...anchorProps
@@ -176,6 +195,7 @@ export const Link = <P extends Path | string>(props: LinkProps<P>) => {
     to,
     data,
     replace,
+    state,
   } as LinkTarget<P>);
   const current = useIsCurrent(to, navigation.href, hasSearch(data));
 

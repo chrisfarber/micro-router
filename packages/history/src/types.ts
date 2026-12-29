@@ -2,15 +2,16 @@ export interface Location {
   readonly pathname: string;
   readonly hash: string;
   readonly search: string;
-
-  // unsure yet whether it makes sense to expose these:
-  // host: string;
-  // hostname: string;
-  // href: string;
-  // origin: string;
-  // port: string;
-  // protocol: string;
+  readonly state: unknown;
 }
+
+/**
+ * A location passed to `History.push()` or `History.replace()`. `state` may be
+ * omitted (or passed as the second argument instead).
+ */
+export type LocationInput = Omit<Location, "state"> & {
+  readonly state?: unknown;
+};
 
 /**
  * The History interface abstracts away all necessary interface with the browser. It is **not**
@@ -18,15 +19,19 @@ export interface Location {
  */
 export interface History {
   get location(): Location;
+  get length(): number;
+  scrollRestoration: ScrollRestoration;
   /**
-   * Subscribe to location changes that this history didn't make: `go()`, and
-   * the user's own navigation, like the back button. Changes made by `push()`
-   * and `replace()` are not reported. Returns a cancel fn that can be invoked
-   * to stop observing.
+   * Subscribe to location changes that this history didn't make: `go()`,
+   * `back()`, `forward()`, and the user's own navigation, like the back
+   * button. Changes made by `push()` and `replace()` are not reported. Returns
+   * a cancel fn that can be invoked to stop observing.
    */
   observe(handler: (location: Location) => void): () => void;
 
-  go(idx: number): void;
-  replace(pathOrLocation: string | Location): void;
-  push(pathOrLocation: string | Location): void;
+  go(delta?: number): void;
+  back(): void;
+  forward(): void;
+  replace(pathOrLocation: string | LocationInput, state?: unknown): void;
+  push(pathOrLocation: string | LocationInput, state?: unknown): void;
 }

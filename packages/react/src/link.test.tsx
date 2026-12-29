@@ -816,4 +816,31 @@ describe("Link", () => {
       expect(links).toHaveLength(3);
     });
   });
+
+  describe("state", () => {
+    it("passes state on push and replace without forwarding it to the anchor", async () => {
+      const { page, navigator } = await renderWithNavigator(
+        <>
+          <Link to="/pushed" state={{ from: "link" }}>
+            Push
+          </Link>
+          <Link to="/replaced" replace state={{ replaced: true }}>
+            Replace
+          </Link>
+        </>,
+        "/start",
+      );
+
+      const pushLink = page.getByRole("link", { name: "Push" });
+      expect(pushLink.element().hasAttribute("state")).toBe(false);
+
+      await userEvent.click(pushLink);
+      expect(navigator.location.pathname).toBe("/pushed");
+      expect(navigator.location.state).toEqual({ from: "link" });
+
+      await userEvent.click(page.getByRole("link", { name: "Replace" }));
+      expect(navigator.location.pathname).toBe("/replaced");
+      expect(navigator.location.state).toEqual({ replaced: true });
+    });
+  });
 });

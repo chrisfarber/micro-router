@@ -6,6 +6,7 @@ const DEFAULT_LOCATION: Location = {
   pathname: "/",
   hash: "",
   search: "",
+  state: null,
 };
 
 describe("MemoryHistory", () => {
@@ -107,6 +108,7 @@ describe("MemoryHistory", () => {
       pathname: "/users/1",
       search: "?tab=posts",
       hash: "#top",
+      state: null,
     });
     history.push("2");
     expect(history.location.pathname).toBe("/users/2");
@@ -115,6 +117,7 @@ describe("MemoryHistory", () => {
       pathname: "/users/2",
       search: "?tab=likes",
       hash: "",
+      state: null,
     });
   });
 
@@ -126,6 +129,7 @@ describe("MemoryHistory", () => {
         pathname: `/${pathname}`,
         search: "?q=1",
         hash: "",
+        state: null,
       });
     }
   });
@@ -134,9 +138,69 @@ describe("MemoryHistory", () => {
     for (const pathname of ["//", "//foo/bar", "//a:b"]) {
       history.replace({ pathname, search: "", hash: "" });
       history.replace("?q=1");
-      expect(history.location).toEqual({ pathname, search: "?q=1", hash: "" });
+      expect(history.location).toEqual({
+        pathname,
+        search: "?q=1",
+        hash: "",
+        state: null,
+      });
       history.replace("/home");
       expect(history.location.pathname).toBe("/home");
     }
+  });
+
+  it("supports back(), forward(), length, and scrollRestoration", () => {
+    expect(history.length).toBe(1);
+    expect(history.scrollRestoration).toBe("auto");
+    history.scrollRestoration = "manual";
+    expect(history.scrollRestoration).toBe("manual");
+
+    history.push("/a");
+    history.push("/b");
+    expect(history.length).toBe(3);
+
+    history.back();
+    expect(history.location.pathname).toBe("/a");
+    history.forward();
+    expect(history.location.pathname).toBe("/b");
+  });
+
+  it("keeps forward entries when a push throws", () => {
+    history.push("/a");
+    history.push("/b");
+    history.back();
+    expect(() => {
+      history.push("/c", () => 1);
+    }).toThrow();
+    expect(history.length).toBe(3);
+    expect(history.location.pathname).toBe("/a");
+    history.forward();
+    expect(history.location.pathname).toBe("/b");
+  });
+
+  it("stores and clones history state", () => {
+    const data = { count: 1 };
+    history.push("/a", data);
+    expect(history.location.state).toEqual({ count: 1 });
+    expect(history.location.state).not.toBe(data);
+
+    data.count = 99;
+    expect(history.location.state).toEqual({ count: 1 });
+
+    history.push({
+      pathname: "/b",
+      search: "",
+      hash: "",
+      state: { from: "a" },
+    });
+    expect(history.location.state).toEqual({ from: "a" });
+
+    history.replace("/b", { replaced: true });
+    expect(history.location.state).toEqual({ replaced: true });
+
+    history.back();
+    expect(history.location.state).toEqual({ count: 1 });
+    history.forward();
+    expect(history.location.state).toEqual({ replaced: true });
   });
 });

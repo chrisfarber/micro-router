@@ -9,6 +9,7 @@ import {
 import { type INavigator, Navigator } from "./navigator";
 
 const NavigatorContext = createContext<INavigator | null>(null);
+const WindowContext = createContext<Window | null>(null);
 
 /**
  * Retrieve the navigator from the `<NavigatorProvider>`'s
@@ -25,22 +26,44 @@ export const useNavigator = (): INavigator => {
 };
 
 /**
+ * Retrieve the `Window` from `<NavigatorProvider>`, falling back to the global
+ * `window`.
+ */
+export const useWindow = (): Window => useContext(WindowContext) ?? window;
+
+export type NavigatorProviderProps = PropsWithChildren<{
+  navigator?: INavigator;
+  /**
+   * The `Window` instance to use instead of the global `window` for all browser
+   * APIs (such as `BrowserHistory` and `<Link>` origin checks).
+   */
+  window?: Window;
+}>;
+
+/**
  * Provides a navigator via a react context.
  *
  * You may provide your own navigator. If you do not, a navigator will be
  * constructed for you using `BrowserHistory`. A navigator can be shared
  * between providers, or used outside of react.
+ *
+ * You may also pass a `window` object to use instead of the global `window` for
+ * all browser APIs (for example, when rendering into an iframe or popup).
  */
-export const NavigatorProvider: FC<
-  PropsWithChildren<{ navigator?: INavigator }>
-> = ({ navigator, children }) => {
+export const NavigatorProvider: FC<NavigatorProviderProps> = ({
+  navigator,
+  window: win,
+  children,
+}) => {
   const nav = useMemo(
-    () => navigator ?? new Navigator(new BrowserHistory()),
-    [navigator],
+    () => navigator ?? new Navigator(new BrowserHistory({ window: win })),
+    [navigator, win],
   );
   return (
-    <NavigatorContext.Provider value={nav}>
-      {children}
-    </NavigatorContext.Provider>
+    <WindowContext.Provider value={win ?? null}>
+      <NavigatorContext.Provider value={nav}>
+        {children}
+      </NavigatorContext.Provider>
+    </WindowContext.Provider>
   );
 };

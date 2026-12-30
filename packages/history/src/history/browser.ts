@@ -27,7 +27,7 @@ const resolveState = (
 };
 
 export class BrowserHistory implements History {
-  #window: Window;
+  #window: Window | undefined;
 
   /**
    * Set while we navigate to a hash ourselves. The browser fires `popstate`
@@ -36,12 +36,16 @@ export class BrowserHistory implements History {
   #navigating = false;
 
   constructor(opts?: BrowserHistoryOpts) {
-    this.#window = opts?.window ?? window;
+    this.#window = opts?.window;
+  }
+
+  get #win(): Window {
+    return this.#window ?? window;
   }
 
   #currentLocation(): Location {
-    const { pathname, hash, search } = this.#window.location;
-    const state: unknown = this.#window.history.state;
+    const { pathname, hash, search } = this.#win.location;
+    const state: unknown = this.#win.history.state;
     return { pathname, hash, search, state };
   }
 
@@ -50,7 +54,7 @@ export class BrowserHistory implements History {
    * as a string.
    */
   #isHashOfCurrentPage(target: string): string | null {
-    const here = this.#window.location;
+    const here = this.#win.location;
     const url = new URL(target, here.href);
     const same =
       url.origin === here.origin &&
@@ -71,10 +75,14 @@ export class BrowserHistory implements History {
   /**
    * Have the browser scroll to the hash and update `:target`, without adding
    * an entry. That clears the entry's state, so it's set again afterwards.
+   * Other `popstate` observers on the same window will briefly see
+   * `state: null` during stateful hash navigation before `replaceState` runs.
    */
   #goToHash(url: string, state: unknown): void {
-    this.#window.location.replace(url);
-    if (state !== null) this.#window.history.replaceState(state, "", url);
+    this.#win.location.replace(url);
+    if (state !== null || this.#win.history.state !== null) {
+      this.#win.history.replaceState(state, "", url);
+    }
   }
 
   get location(): Location {
@@ -82,27 +90,31 @@ export class BrowserHistory implements History {
   }
 
   get length(): number {
-    return this.#window.history.length;
+    return this.#win.history.length;
+  }
+
+  get origin(): string {
+    return this.#win.location.origin;
   }
 
   get scrollRestoration(): ScrollRestoration {
-    return this.#window.history.scrollRestoration;
+    return this.#win.history.scrollRestoration;
   }
 
   set scrollRestoration(value: ScrollRestoration) {
-    this.#window.history.scrollRestoration = value;
+    this.#win.history.scrollRestoration = value;
   }
 
   go(delta?: number): void {
-    this.#window.history.go(delta);
+    this.#win.history.go(delta);
   }
 
   back(): void {
-    this.#window.history.back();
+    this.#win.history.back();
   }
 
   forward(): void {
-    this.#window.history.forward();
+    this.#win.history.forward();
   }
 
   push(pathOrLoc: string | LocationInput, state?: unknown): void {
@@ -111,20 +123,25 @@ export class BrowserHistory implements History {
     const url = this.#isHashOfCurrentPage(target);
     if (url) {
       this.#navigate(() => {
-        const { history, location } = this.#window;
+        const { history, location } = this.#win;
+        const sameUrl = url === location.href;
         // `assign()` replaces the entry when the URL is the current one, which
         // would lose that entry's state.
-        const losesState = url === location.href && history.state !== null;
+        const losesState = sameUrl && history.state !== null;
         if (nextState === null && !losesState) {
           location.assign(url);
           return;
         }
-        // first, because it throws if the state can't be cloned
-        history.pushState(nextState, "", url);
-        this.#goToHash(url, nextState);
+        // Commit state against the current URL first so:
+        // - an entry is pushed even during page load (when assign() replaces)
+        // - rejected state (uncloneable or oversized) throws before navigating
+        // - #goToHash still sees a URL change and fires hashchange
+        // - getters on nextState are only read once
+        history.pushState(nextState, "", location.href);
+        this.#goToHash(url, history.state);
       });
     } else {
-      this.#window.history.pushState(nextState, "", target);
+      this.#win.history.pushState(nextState, "", target);
     }
   }
 
@@ -134,14 +151,16 @@ export class BrowserHistory implements History {
     const url = this.#isHashOfCurrentPage(target);
     if (url) {
       this.#navigate(() => {
+        const { history, location } = this.#win;
         if (nextState !== null) {
-          // first, because it throws if the state can't be cloned
-          this.#window.history.replaceState(nextState, "", url);
+          // Commit state against the current URL first so rejected state throws
+          // before navigating, hashchange still fires, and getters run once.
+          history.replaceState(nextState, "", location.href);
         }
-        this.#goToHash(url, nextState);
+        this.#goToHash(url, nextState === null ? null : history.state);
       });
     } else {
-      this.#window.history.replaceState(nextState, "", target);
+      this.#win.history.replaceState(nextState, "", target);
     }
   }
 
@@ -153,9 +172,9 @@ export class BrowserHistory implements History {
       if (this.#navigating) return;
       notify();
     };
-    this.#window.addEventListener("popstate", popstate);
+    this.#win.addEventListener("popstate", popstate);
     return () => {
-      this.#window.removeEventListener("popstate", popstate);
+      this.#win.removeEventListener("popstate", popstate);
     };
   }
 }

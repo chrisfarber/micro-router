@@ -20,6 +20,7 @@ export type LocationInput = Omit<Location, "state"> & {
 export interface History {
   get location(): Location;
   get length(): number;
+  readonly origin?: string;
   scrollRestoration: ScrollRestoration;
   /**
    * Subscribe to location changes that this history didn't make: `go()`,

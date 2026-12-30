@@ -1,5 +1,6 @@
-import type { ConstPath, InputOfPath, Path } from "@micro-router/core";
+import type { InputOfPath, Path } from "@micro-router/core";
 import type { History, Location } from "@micro-router/history";
+import { locationUrl, sameOrigin } from "./url";
 
 /** @inline */
 type Listener = (l: Location) => void;
@@ -12,8 +13,9 @@ export interface NavigateOpts {
 }
 
 /** @inline */
-type NavigateArgs<Data> =
-  Record<never, never> extends Data
+type NavigateArgs<Data> = Data extends null
+  ? [data?: null, opts?: NavigateOpts]
+  : Record<never, never> extends Data
     ? [data?: Data, opts?: NavigateOpts]
     : [data: Data, opts?: NavigateOpts];
 
@@ -27,6 +29,9 @@ export interface INavigator {
   /** The number of entries in the session history. */
   get length(): number;
 
+  /** The origin of the underlying history, if it has one. */
+  readonly origin?: string;
+
   /** Controls whether the browser restores scroll position on navigation. */
   scrollRestoration: ScrollRestoration;
 
@@ -39,35 +44,26 @@ export interface INavigator {
   back(): void;
   forward(): void;
 
-  push(path: string | ConstPath, opts?: NavigateOpts): void;
+  push(path: string, opts?: NavigateOpts): void;
   push<P extends Path>(path: P, ...args: NavigateArgs<InputOfPath<P>>): void;
 
-  replace(path: string | ConstPath, opts?: NavigateOpts): void;
+  replace(path: string, opts?: NavigateOpts): void;
   replace<P extends Path>(path: P, ...args: NavigateArgs<InputOfPath<P>>): void;
 }
 
 const locationString = (l: Location): string => l.pathname + l.search + l.hash;
 
-const isConstPath = (path: Path): boolean =>
-  path.search === null && path.parts.every(p => p.type === "text");
-
 const resolveNavigateArgs = (
   path: string | Path,
   arg1?: unknown,
   arg2?: NavigateOpts,
-): { target: string; state: unknown } => {
-  if (typeof path === "string") {
-    return { target: path, state: (arg1 as NavigateOpts | undefined)?.state };
-  }
-  if (isConstPath(path)) {
-    const opts = (arg1 as NavigateOpts | undefined) ?? arg2;
-    return { target: path.make({}), state: opts?.state };
-  }
-  return {
-    target: path.make(arg1 ?? {}),
-    state: arg2?.state,
-  };
-};
+): { target: string; state: unknown } =>
+  typeof path === "string"
+    ? { target: path, state: (arg1 as NavigateOpts | undefined)?.state }
+    : {
+        target: path.make(arg1 === undefined ? {} : arg1),
+        state: arg2?.state,
+      };
 
 /**
  * Navigates a `History`, and tells listeners when the location changes.
@@ -92,6 +88,10 @@ export class Navigator implements INavigator {
 
   get length(): number {
     return this.history.length;
+  }
+
+  get origin(): string | undefined {
+    return this.history.origin;
   }
 
   get scrollRestoration(): ScrollRestoration {
@@ -140,18 +140,25 @@ export class Navigator implements INavigator {
     this.history.forward();
   }
 
-  push(path: string | ConstPath, opts?: NavigateOpts): void;
+  push(path: string, opts?: NavigateOpts): void;
   push<P extends Path>(path: P, ...args: NavigateArgs<InputOfPath<P>>): void;
   push(path: string | Path, arg1?: unknown, arg2?: NavigateOpts): void {
     const { target, state } = resolveNavigateArgs(path, arg1, arg2);
     const nextState = state === undefined ? null : state;
+    const base = locationUrl(
+      this.history.origin,
+      this._location,
+      "http://base",
+    );
+    const url = new URL(target, base);
     if (
-      this.isCurrentLocation(target) &&
+      sameOrigin(url, base) &&
+      url.pathname + url.search + url.hash === this.currentLocationString() &&
       Object.is(nextState, this._location.state)
     ) {
       // Going to the hash you're on doesn't add an entry, but a browser
       // history still scrolls to it again.
-      if (new URL(target, "http://base").hash !== "") {
+      if (url.hash !== "") {
         this.history.replace(target, nextState);
         this.updateAndNotify();
       }
@@ -165,21 +172,7 @@ export class Navigator implements INavigator {
     return locationString(this._location);
   }
 
-  /** Whether `target`, resolved against the current location, is the same. */
-  private isCurrentLocation(target: string): boolean {
-    const base = new URL("http://base");
-    // assigned, because `new URL()` would read a pathname like "//foo" as a host
-    base.pathname = this._location.pathname;
-    base.search = this._location.search;
-    base.hash = this._location.hash;
-    const url = new URL(target, base);
-    return (
-      url.origin === base.origin &&
-      url.pathname + url.search + url.hash === this.currentLocationString()
-    );
-  }
-
-  replace(path: string | ConstPath, opts?: NavigateOpts): void;
+  replace(path: string, opts?: NavigateOpts): void;
   replace<P extends Path>(path: P, ...args: NavigateArgs<InputOfPath<P>>): void;
   replace(path: string | Path, arg1?: unknown, arg2?: NavigateOpts): void {
     const { target, state } = resolveNavigateArgs(path, arg1, arg2);

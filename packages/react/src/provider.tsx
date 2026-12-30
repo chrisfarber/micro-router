@@ -9,7 +9,6 @@ import {
 import { type INavigator, Navigator } from "./navigator";
 
 const NavigatorContext = createContext<INavigator | null>(null);
-const WindowContext = createContext<Window | null>(null);
 
 /**
  * Retrieve the navigator from the `<NavigatorProvider>`'s
@@ -25,20 +24,21 @@ export const useNavigator = (): INavigator => {
   return navigator;
 };
 
-/**
- * Retrieve the `Window` from `<NavigatorProvider>`, falling back to the global
- * `window`.
- */
-export const useWindow = (): Window => useContext(WindowContext) ?? window;
-
-export type NavigatorProviderProps = PropsWithChildren<{
-  navigator?: INavigator;
-  /**
-   * The `Window` instance to use instead of the global `window` for all browser
-   * APIs (such as `BrowserHistory` and `<Link>` origin checks).
-   */
-  window?: Window;
-}>;
+export type NavigatorProviderProps = PropsWithChildren<
+  | {
+      navigator?: INavigator;
+      window?: never;
+    }
+  | {
+      navigator?: never;
+      /**
+       * The `Window` instance to use instead of the global `window` when
+       * constructing the default `BrowserHistory` (for example, when rendering
+       * into an iframe or popup).
+       */
+      window?: Window;
+    }
+>;
 
 /**
  * Provides a navigator via a react context.
@@ -47,8 +47,11 @@ export type NavigatorProviderProps = PropsWithChildren<{
  * constructed for you using `BrowserHistory`. A navigator can be shared
  * between providers, or used outside of react.
  *
- * You may also pass a `window` object to use instead of the global `window` for
- * all browser APIs (for example, when rendering into an iframe or popup).
+ * When letting `<NavigatorProvider>` construct the default navigator, you may
+ * pass a `window` object to use instead of the global `window` (for example,
+ * when rendering into an iframe or popup). If you construct your own
+ * `BrowserHistory({ window })` and pass its `navigator`, `<Link>` reads the
+ * origin from that navigator automatically.
  */
 export const NavigatorProvider: FC<NavigatorProviderProps> = ({
   navigator,
@@ -60,10 +63,8 @@ export const NavigatorProvider: FC<NavigatorProviderProps> = ({
     [navigator, win],
   );
   return (
-    <WindowContext.Provider value={win ?? null}>
-      <NavigatorContext.Provider value={nav}>
-        {children}
-      </NavigatorContext.Provider>
-    </WindowContext.Provider>
+    <NavigatorContext.Provider value={nav}>
+      {children}
+    </NavigatorContext.Provider>
   );
 };

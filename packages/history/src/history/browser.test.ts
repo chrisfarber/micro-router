@@ -127,6 +127,201 @@ describe("BrowserHistory", () => {
     history.replace("#with-state-2", { section: "b" });
     expect(history.location.hash).toBe("#with-state-2");
     expect(history.location.state).toEqual({ section: "b" });
+
+    history.replace("#with-state-2");
+    expect(history.location.hash).toBe("#with-state-2");
+    expect(history.location.state).toBeNull();
+  });
+
+  it("fires hashchange and reads state getters once on stateful hash navigation", async () => {
+    const history = new BrowserHistory();
+    const seen = observed(history);
+    const settled = hashchanges();
+
+    let pushReads = 0;
+    const pushState = {
+      get n() {
+        pushReads += 1;
+        return 1;
+      },
+    };
+    history.push("#hash-push", pushState);
+    expect(pushReads).toBe(1);
+    expect(history.location.state).toEqual({ n: 1 });
+    await settled("#hash-push");
+
+    let replaceReads = 0;
+    const replaceState = {
+      get n() {
+        replaceReads += 1;
+        return 2;
+      },
+    };
+    history.replace("#hash-replace", replaceState);
+    expect(replaceReads).toBe(1);
+    expect(history.location.state).toEqual({ n: 2 });
+    await settled("#hash-replace");
+
+    expect(seen).toEqual([]);
+  });
+
+  it("exposes origin from the configured window", () => {
+    const history = new BrowserHistory();
+    expect(history.origin).toBe(window.location.origin);
+  });
+
+  it("pushes a hash entry with state even when location.assign would replace", () => {
+    let entries = [
+      { href: "http://example.test/page", state: null as unknown },
+    ];
+    let index = 0;
+    const listeners = new Set<() => void>();
+    const fakeWindow = {
+      location: {
+        get href() {
+          return entries[index]?.href ?? "";
+        },
+        get origin() {
+          return new URL(this.href).origin;
+        },
+        get pathname() {
+          return new URL(this.href).pathname;
+        },
+        get search() {
+          return new URL(this.href).search;
+        },
+        get hash() {
+          return new URL(this.href).hash;
+        },
+        assign(url: string) {
+          // Simulates Chromium treating location.assign() as replace during page load.
+          entries[index] = {
+            href: new URL(url, this.href).href,
+            state: null,
+          };
+        },
+        replace(url: string) {
+          entries[index] = {
+            href: new URL(url, this.href).href,
+            state: null,
+          };
+        },
+      },
+      history: {
+        get length() {
+          return entries.length;
+        },
+        get state() {
+          return entries[index]?.state ?? null;
+        },
+        pushState(state: unknown, _unused: string, url?: string | URL | null) {
+          const href = url
+            ? new URL(String(url), fakeWindow.location.href).href
+            : fakeWindow.location.href;
+          entries = entries.slice(0, index + 1);
+          entries.push({ href, state: structuredClone(state) });
+          index = entries.length - 1;
+        },
+        replaceState(
+          state: unknown,
+          _unused: string,
+          url?: string | URL | null,
+        ) {
+          const href = url
+            ? new URL(String(url), fakeWindow.location.href).href
+            : fakeWindow.location.href;
+          entries[index] = { href, state: structuredClone(state) };
+        },
+      },
+      addEventListener(_type: string, fn: () => void) {
+        listeners.add(fn);
+      },
+      removeEventListener(_type: string, fn: () => void) {
+        listeners.delete(fn);
+      },
+    } as unknown as Window;
+
+    const history = new BrowserHistory({ window: fakeWindow });
+    history.push("#s", { step: 1 });
+
+    expect(history.length).toBe(2);
+    expect(entries[0]).toEqual({
+      href: "http://example.test/page",
+      state: null,
+    });
+    expect(entries[1]).toEqual({
+      href: "http://example.test/page#s",
+      state: { step: 1 },
+    });
+  });
+
+  it("leaves URL, state, and length untouched when pushState/replaceState rejects state on hash navigation", () => {
+    const entries = [
+      { href: "http://example.test/page", state: { prev: true } as unknown },
+    ];
+    let locationReplaced = false;
+    const rejectLargeState = (state: unknown) => {
+      if (typeof state === "string" && state.length > 100) {
+        throw new DOMException("state too large", "DataCloneError");
+      }
+    };
+    const fakeWindow = {
+      location: {
+        get href() {
+          return entries[0]?.href ?? "";
+        },
+        get origin() {
+          return new URL(this.href).origin;
+        },
+        get pathname() {
+          return new URL(this.href).pathname;
+        },
+        get search() {
+          return new URL(this.href).search;
+        },
+        get hash() {
+          return new URL(this.href).hash;
+        },
+        assign() {
+          locationReplaced = true;
+        },
+        replace() {
+          locationReplaced = true;
+        },
+      },
+      history: {
+        get length() {
+          return entries.length;
+        },
+        get state() {
+          return entries[0]?.state ?? null;
+        },
+        pushState(state: unknown) {
+          rejectLargeState(state);
+        },
+        replaceState(state: unknown) {
+          rejectLargeState(state);
+        },
+      },
+    } as unknown as Window;
+
+    const history = new BrowserHistory({ window: fakeWindow });
+    const oversized = "x".repeat(200);
+
+    expect(() => {
+      history.push("#next", oversized);
+    }).toThrow(/state too large/);
+    expect(() => {
+      history.replace("#next", oversized);
+    }).toThrow(/state too large/);
+    expect(locationReplaced).toBe(false);
+    expect(history.length).toBe(1);
+    expect(history.location).toEqual({
+      pathname: "/page",
+      search: "",
+      hash: "",
+      state: { prev: true },
+    });
   });
 
   it("adds an entry when pushing the current hash with different state", async () => {

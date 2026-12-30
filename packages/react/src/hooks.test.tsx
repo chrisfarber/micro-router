@@ -82,11 +82,11 @@ describe("useLocation with a custom navigator", () => {
       forward: () => {
         real.forward();
       },
-      push: (target: string) => {
-        real.push(target);
+      push: (target: string, opts?: { state?: unknown }) => {
+        real.push(target, opts);
       },
-      replace: (target: string) => {
-        real.replace(target);
+      replace: (target: string, opts?: { state?: unknown }) => {
+        real.replace(target, opts);
       },
     };
     const hook = await renderHook(() => useLocation(), {
@@ -133,11 +133,11 @@ describe("useLocation subscriptions", () => {
       forward: () => {
         real.forward();
       },
-      push: (target: string) => {
-        real.push(target);
+      push: (target: string, opts?: { state?: unknown }) => {
+        real.push(target, opts);
       },
-      replace: (target: string) => {
-        real.replace(target);
+      replace: (target: string, opts?: { state?: unknown }) => {
+        real.replace(target, opts);
       },
     };
     const hook = await renderHook(() => useLocation(), {

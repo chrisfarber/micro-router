@@ -1,12 +1,16 @@
 import { number, optional, path, string } from "@micro-router/core";
 import { Profiler, type ReactNode } from "react";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { Link } from "./link";
+import { Link, useClientSideNavigation } from "./link";
 import { useLocation } from "./hooks";
 import { renderWithNavigator } from "./test-helpers";
 import { type INavigator, Navigator } from "./navigator";
 import { NavigatorProvider } from "./provider";
-import { BrowserHistory, MemoryHistory } from "@micro-router/history";
+import {
+  type History,
+  BrowserHistory,
+  MemoryHistory,
+} from "@micro-router/history";
 import { render } from "vitest-browser-react";
 import { userEvent } from "vitest/browser";
 
@@ -841,6 +845,238 @@ describe("Link", () => {
       await userEvent.click(page.getByRole("link", { name: "Replace" }));
       expect(navigator.location.pathname).toBe("/replaced");
       expect(navigator.location.state).toEqual({ replaced: true });
+    });
+
+    it("replaces instead of pushing when clicking a stateful link to the current URL", async () => {
+      const history = new MemoryHistory();
+      const navigator = new Navigator(history);
+      navigator.replace("/start");
+
+      const page = await render(
+        <NavigatorProvider navigator={navigator}>
+          <Link to="/here" state={{ n: 1 }}>
+            One
+          </Link>
+          <Link to="/here" state={{ n: 2 }}>
+            Two
+          </Link>
+        </NavigatorProvider>,
+      );
+
+      await userEvent.click(page.getByRole("link", { name: "One" }));
+      expect(history.length).toBe(2);
+      expect(navigator.location.state).toEqual({ n: 1 });
+
+      await userEvent.click(page.getByRole("link", { name: "One" }));
+      expect(history.length).toBe(2);
+      expect(navigator.location.state).toEqual({ n: 1 });
+
+      await userEvent.click(page.getByRole("link", { name: "Two" }));
+      expect(history.length).toBe(2);
+      expect(navigator.location.state).toEqual({ n: 2 });
+    });
+
+    it("scrolls to the target again when clicking a stateful link to the current hash", async () => {
+      const original = window.location.href;
+      try {
+        const el = document.createElement("div");
+        el.id = "same-hash-target";
+        document.body.append(el);
+        try {
+          const history = new BrowserHistory();
+          const navigator = new Navigator(history);
+          navigator.push("/hash-replace-test");
+
+          const page = await render(
+            <NavigatorProvider navigator={navigator}>
+              <Link to="#same-hash-target" state={{ click: 1 }}>
+                First
+              </Link>
+              <Link to="#same-hash-target" state={{ click: 2 }}>
+                Second
+              </Link>
+            </NavigatorProvider>,
+          );
+
+          await userEvent.click(page.getByRole("link", { name: "First" }));
+          const lenAfterFirst = history.length;
+          expect(document.querySelector(":target")?.id).toBe(
+            "same-hash-target",
+          );
+          expect(navigator.location.state).toEqual({ click: 1 });
+
+          await userEvent.click(page.getByRole("link", { name: "Second" }));
+          expect(history.length).toBe(lenAfterFirst);
+          expect(document.querySelector(":target")?.id).toBe(
+            "same-hash-target",
+          );
+          expect(navigator.location.state).toEqual({ click: 2 });
+        } finally {
+          el.remove();
+        }
+      } finally {
+        window.history.replaceState(null, "", original);
+      }
+    });
+  });
+
+  describe("cross-realm anchors and opaque origins", () => {
+    it("leaves target and download anchors created in another document to the browser", async () => {
+      const iframe = document.createElement("iframe");
+      iframe.src = window.location.origin + "/iframe-anchor-test";
+      document.body.append(iframe);
+      try {
+        await new Promise<void>(resolve => {
+          iframe.addEventListener(
+            "load",
+            () => {
+              resolve();
+            },
+            { once: true },
+          );
+        });
+        const iframeWin = iframe.contentWindow;
+        const iframeDoc = iframe.contentDocument;
+        if (!iframeWin || !iframeDoc) throw new Error("iframe has no window");
+
+        const nav = new Navigator(new BrowserHistory({ window: iframeWin }));
+        const prevented: boolean[] = [];
+        // Move an anchor created in the parent document into the iframe so its
+        // prototype is the parent's HTMLAnchorElement, not the iframe's.
+        const movedTarget = document.createElement("a");
+        movedTarget.target = "_blank";
+        movedTarget.href = "/tab";
+        iframeDoc.body.append(movedTarget);
+
+        const movedDownload = document.createElement("a");
+        movedDownload.setAttribute("download", "");
+        movedDownload.href = "/file.txt";
+        iframeDoc.body.append(movedDownload);
+
+        const NavButton = ({
+          name,
+          to,
+          anchor,
+        }: {
+          name: string;
+          to: string;
+          anchor: HTMLAnchorElement;
+        }) => {
+          const { onClick: handleClick } = useClientSideNavigation({ to });
+          return (
+            <button
+              onClick={e => {
+                let defaultPrevented = false;
+                handleClick({
+                  ...e,
+                  defaultPrevented: false,
+                  currentTarget: anchor,
+                  preventDefault: () => {
+                    defaultPrevented = true;
+                  },
+                });
+                prevented.push(defaultPrevented);
+              }}
+            >
+              {name}
+            </button>
+          );
+        };
+
+        const page = await render(
+          <NavigatorProvider navigator={nav}>
+            <NavButton name="target" to="/tab" anchor={movedTarget} />
+            <NavButton name="download" to="/file.txt" anchor={movedDownload} />
+          </NavigatorProvider>,
+        );
+
+        await userEvent.click(page.getByRole("button", { name: "target" }));
+        await userEvent.click(page.getByRole("button", { name: "download" }));
+        expect(prevented).toEqual([false, false]);
+        expect(nav.location.pathname).toBe("/iframe-anchor-test");
+      } finally {
+        iframe.remove();
+      }
+    });
+
+    it("compares protocol and host for custom schemes with opaque origins", async () => {
+      const backing = new MemoryHistory();
+      backing.replace("/here");
+      const customHistory: History = {
+        get location() {
+          return backing.location;
+        },
+        get length() {
+          return backing.length;
+        },
+        origin: "capacitor://localhost",
+        get scrollRestoration() {
+          return backing.scrollRestoration;
+        },
+        set scrollRestoration(value) {
+          backing.scrollRestoration = value;
+        },
+        observe: handler => backing.observe(handler),
+        go: delta => {
+          backing.go(delta);
+        },
+        back: () => {
+          backing.back();
+        },
+        forward: () => {
+          backing.forward();
+        },
+        push: (target, state) => {
+          backing.push(target, state);
+        },
+        replace: (target, state) => {
+          backing.replace(target, state);
+        },
+      };
+      const nav = new Navigator(customHistory);
+      const intercepted: boolean[] = [];
+
+      const page = await render(
+        <div
+          onClick={e => {
+            intercepted.push(e.defaultPrevented);
+            e.preventDefault();
+          }}
+        >
+          <NavigatorProvider navigator={nav}>
+            <Link to="capacitor://localhost/here">Same current</Link>
+            <Link to="capacitor://other/here">Other host current</Link>
+            <Link to="mailto:a@b.com">Mail</Link>
+            <Link to="tel:123">Tel</Link>
+            <Link to="capacitor://other/next">Other host</Link>
+            <Link to="capacitor://localhost/next">Same scheme next</Link>
+          </NavigatorProvider>
+        </div>,
+      );
+
+      expect(
+        page
+          .getByRole("link", { name: "Same current" })
+          .element()
+          .getAttribute("aria-current"),
+      ).toBe("page");
+      expect(
+        page
+          .getByRole("link", { name: "Other host current" })
+          .element()
+          .getAttribute("aria-current"),
+      ).toBeNull();
+
+      for (const name of ["Mail", "Tel", "Other host", "Same scheme next"]) {
+        page
+          .getByRole("link", { name })
+          .element()
+          .dispatchEvent(
+            new MouseEvent("click", { bubbles: true, cancelable: true }),
+          );
+      }
+      expect(intercepted).toEqual([false, false, false, true]);
+      expect(nav.location.pathname).toBe("/next");
     });
   });
 });

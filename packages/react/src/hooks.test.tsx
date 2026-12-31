@@ -63,15 +63,30 @@ describe("useLocation with a custom navigator", () => {
       get location() {
         return real.location;
       },
+      get length() {
+        return real.length;
+      },
+      get scrollRestoration() {
+        return real.scrollRestoration;
+      },
+      set scrollRestoration(value) {
+        real.scrollRestoration = value;
+      },
       listen: listener => real.listen(listener),
       go: offset => {
         real.go(offset);
       },
-      push: (target: string) => {
-        real.push(target);
+      back: () => {
+        real.back();
       },
-      replace: (target: string) => {
-        real.replace(target);
+      forward: () => {
+        real.forward();
+      },
+      push: (target: string, opts?: { state?: unknown }) => {
+        real.push(target, opts);
+      },
+      replace: (target: string, opts?: { state?: unknown }) => {
+        real.replace(target, opts);
       },
     };
     const hook = await renderHook(() => useLocation(), {
@@ -96,6 +111,15 @@ describe("useLocation subscriptions", () => {
       get location() {
         return real.location;
       },
+      get length() {
+        return real.length;
+      },
+      get scrollRestoration() {
+        return real.scrollRestoration;
+      },
+      set scrollRestoration(value) {
+        real.scrollRestoration = value;
+      },
       listen: listener => {
         subscriptions += 1;
         return real.listen(listener);
@@ -103,11 +127,17 @@ describe("useLocation subscriptions", () => {
       go: offset => {
         real.go(offset);
       },
-      push: (target: string) => {
-        real.push(target);
+      back: () => {
+        real.back();
       },
-      replace: (target: string) => {
-        real.replace(target);
+      forward: () => {
+        real.forward();
+      },
+      push: (target: string, opts?: { state?: unknown }) => {
+        real.push(target, opts);
+      },
+      replace: (target: string, opts?: { state?: unknown }) => {
+        real.replace(target, opts);
       },
     };
     const hook = await renderHook(() => useLocation(), {

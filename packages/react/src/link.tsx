@@ -7,8 +7,10 @@ import {
   type MouseEvent,
   type Ref,
 } from "react";
+import { type INavigator } from "./navigator";
 import { useNavigator } from "./provider";
 import { relevantLocation } from "./relevant-location";
+import { locationUrl, parseUrl, sameOrigin } from "./url";
 
 type PathFrom<P extends Path | string> = P extends Path
   ? P
@@ -22,8 +24,18 @@ type InputFor<P extends Path | string> = InputOfPath<PathFrom<P>>;
  */
 export type LinkTarget<P extends Path | string> = {
   to: P;
-  /** Replace the current history entry instead of pushing a new one. */
+  /**
+   * Replace the current history entry instead of pushing a new one. Clicking a
+   * link to the current URL (same origin, pathname, search, and hash) always
+   * replaces the entry, matching browser behavior for plain `<a>` elements.
+   */
   replace?: boolean;
+  /**
+   * History state to associate with the navigation entry. When clicking a link
+   * to the current URL, this replaces the current entry's state instead of
+   * pushing a new entry.
+   */
+  state?: unknown;
 } & (InputFor<P> extends null
   ? { data?: null }
   : Record<never, never> extends InputFor<P>
@@ -41,30 +53,42 @@ type ClientSideNavigation = {
   onClick: (e: MouseEvent) => void;
 };
 
-/** Like `new URL()`, but returns `null` if the URL isn't valid. */
-const parseUrl = (url: string, base: string | URL): URL | null => {
-  try {
-    return new URL(url, base);
-  } catch {
-    return null;
-  }
+const isAnchorElement = (el: EventTarget | null): el is HTMLAnchorElement => {
+  if (el === null || typeof el !== "object") return false;
+  return (
+    "localName" in el &&
+    el.localName === "a" &&
+    "namespaceURI" in el &&
+    el.namespaceURI === "http://www.w3.org/1999/xhtml"
+  );
 };
 
 /**
- * Whether a click should be left for the browser to handle: it was already
- * handled, it isn't a plain left click, the anchor opens elsewhere or downloads
- * a file, or the link goes to another origin or isn't a valid URL.
+ * Build a base `URL` for `nav`'s current location, using `nav.origin` when
+ * defined (returning `null` if it's opaque). When `nav.origin` is `undefined`,
+ * uses `window.location.origin` if present and non-opaque, else `"http://base"`.
  */
-const leftToBrowser = (e: MouseEvent, href: string): boolean => {
+const locationBase = (nav: INavigator): URL | null => {
+  if (nav.origin !== undefined) return locationUrl(nav.origin, nav.location);
+  const winOrigin =
+    typeof window !== "undefined" ? window.location.origin : undefined;
+  return locationUrl(winOrigin, nav.location, "http://base");
+};
+
+/**
+ * Whether a click should be left for the browser to handle because of the
+ * event or anchor attributes (already handled, not a plain left click, or
+ * opens elsewhere / downloads a file).
+ */
+const leftToBrowser = (e: MouseEvent): boolean => {
   if (e.defaultPrevented || e.button !== 0) return true;
   if (e.metaKey || e.altKey || e.ctrlKey || e.shiftKey) return true;
   const el = e.currentTarget;
-  if (el instanceof HTMLAnchorElement) {
+  if (isAnchorElement(el)) {
     if (el.target !== "" && el.target !== "_self") return true;
     if (el.hasAttribute("download")) return true;
   }
-  const url = parseUrl(href, window.location.href);
-  return url?.origin !== window.location.origin;
+  return false;
 };
 
 /**
@@ -80,10 +104,11 @@ const leftToBrowser = (e: MouseEvent, href: string): boolean => {
 export const useClientSideNavigation = <P extends Path | string>(
   target: LinkTarget<P>,
 ): ClientSideNavigation => {
-  const { to, data, replace } = target as {
+  const { to, data, replace, state } = target as {
     to: Path | string;
     data?: unknown;
     replace?: boolean;
+    state?: unknown;
   };
   const nav = useNavigator();
   const href = useMemo(
@@ -92,15 +117,19 @@ export const useClientSideNavigation = <P extends Path | string>(
   );
   const onClick = useCallback(
     (e: MouseEvent) => {
-      if (leftToBrowser(e, href)) return;
+      if (leftToBrowser(e)) return;
+      const base = locationBase(nav);
+      const url = base ? parseUrl(href, base) : null;
+      if (!base || !url || !sameOrigin(url, base)) return;
       e.preventDefault();
-      if (replace) {
-        nav.replace(href);
+      const opts = state !== undefined ? { state } : undefined;
+      if (replace || url.href === base.href) {
+        nav.replace(href, opts);
       } else {
-        nav.push(href);
+        nav.push(href, opts);
       }
     },
-    [href, nav, replace],
+    [href, nav, replace, state],
   );
 
   return { href, onClick };
@@ -127,12 +156,12 @@ const useIsCurrent = (
   );
   const isCurrent = useCallback(() => {
     if (typeof to === "string") {
-      const { pathname } = nav.location;
-      const base = new URL(window.location.origin);
-      // assigned, because `new URL()` would read a pathname like "//foo" as a host
-      base.pathname = pathname;
+      const base = locationBase(nav);
+      if (!base) return false;
       const url = parseUrl(to, base);
-      return url?.origin === base.origin && url.pathname === base.pathname;
+      return (
+        url !== null && sameOrigin(url, base) && url.pathname === base.pathname
+      );
     }
     const match = to.match(
       withSearch ? relevantLocation(to, nav.location) : nav.location.pathname,
@@ -168,6 +197,7 @@ export const Link = <P extends Path | string>(props: LinkProps<P>) => {
     to,
     data,
     replace,
+    state,
     onClick,
     "aria-current": ariaCurrent,
     ...anchorProps
@@ -176,6 +206,7 @@ export const Link = <P extends Path | string>(props: LinkProps<P>) => {
     to,
     data,
     replace,
+    state,
   } as LinkTarget<P>);
   const current = useIsCurrent(to, navigation.href, hasSearch(data));
 

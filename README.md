@@ -141,7 +141,11 @@ Browser- and React-specific functionality is implemented in
 `@micro-router/history` and `@micro-router/react`. Aside from the `react`
 package's peer dependency on React, there are no external dependencies. To set
 up, make sure that you have a `<NavigatorProvider>` alongside your other
-application-level contexts.
+application-level contexts. When rendering into another window (such as an
+iframe or popup), pass `window={targetWindow}` to `<NavigatorProvider>` (or pass
+a `navigator` built with `new BrowserHistory({ window: targetWindow })`). The
+target window must have a same-origin page loaded — `about:blank` windows are
+not supported.
 
 ### Linking
 
@@ -162,10 +166,14 @@ import { Link } from "@micro-router/react";
 Because we're extracting type information out of the path itself, it's not
 possible to misspell or forget any of a path's data. `data` can only be left out
 if the path has none, or if all of it is optional. `<Link>` also accepts any of
-the attributes of an `<a>`, except for `href`, and a `replace` prop to replace
-the current history entry instead of adding one. Clicks that the browser should
-handle itself, like links to another site, links with a `target` or `download`,
-and clicks with a modifier key held, are left alone.
+the attributes of an `<a>`, except for `href`, a `replace` prop to replace the
+current history entry instead of adding one, and a `state` prop to attach
+history state to the navigation entry. Clicking a `<Link>` to the current URL
+(same origin, pathname, search, and hash) always replaces the entry rather than
+pushing a new one, even when `state` is given, matching plain `<a>` elements.
+Clicks that the browser should handle itself, like links to another site, links
+with a `target` or `download`, and clicks with a modifier key held, are left
+alone.
 
 A link to the current page gets `aria-current="page"`, which screen readers
 announce, and which can be used to style the link. Only an exact match of the
@@ -279,15 +287,24 @@ const ServiceRoute: RouteComponent<
 For programmatic navigation and access to the current location, the react
 package provides several hooks:
 
-- `useNavigator()` — returns the navigator, which can be used to call
-  `push(path, data)` or `replace(path, data)` for programmatic navigation.
+- `useNavigator()` — returns the navigator for programmatic navigation (`push`,
+  `replace`, `go`, `back`, `forward`), plus `length` and `scrollRestoration`.
 - `useLocation()` — subscribes to location changes and returns the current
-  `{ pathname, search, hash }`.
+  `{ pathname, search, hash, state }`.
 - `useSearch(search)` — returns the data of a set of search params; see below.
 - `usePathMatch(path, { exact })` — matches the path against the current
   pathname, and returns the same result as `path.match()`. It can be
   destructured: `const { ok, data, rest } = usePathMatch(path)`, where `ok`
   narrows the other fields.
+
+`push()` takes optional history state in its final `opts` argument; `replace()`
+takes the same arguments:
+
+```ts
+navigator.push("/services", { state: { from: "nav" } });
+navigator.push(ServicesPath, null, { state: { from: "nav" } });
+navigator.push(ServicePath, { serviceId: "123" }, { state: { from: "nav" } });
+```
 
 ### Search Params and Hash
 

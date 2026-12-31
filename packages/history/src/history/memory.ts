@@ -1,13 +1,14 @@
-import type { History, Location } from "../types";
+import type { History, Location, LocationInput } from "../types";
 
 const DEFAULT_LOCATION: Location = {
   pathname: "/",
   hash: "",
   search: "",
+  state: null,
 };
 
 /** Like a browser, a relative path is resolved against the current location. */
-const parsePath = (path: string, from: Location): Location => {
+const parsePath = (path: string, from: Location): Omit<Location, "state"> => {
   const base = new URL("http://base");
   // assigned, because `new URL()` would read a pathname like "//foo" as a host
   base.pathname = from.pathname;
@@ -21,20 +22,45 @@ const parsePath = (path: string, from: Location): Location => {
   };
 };
 
+const resolveState = (
+  pathOrLoc: string | LocationInput,
+  state: unknown,
+): unknown => {
+  if (state !== undefined) return structuredClone(state);
+  if (typeof pathOrLoc !== "string" && pathOrLoc.state !== undefined) {
+    return structuredClone(pathOrLoc.state);
+  }
+  return null;
+};
+
 const parsePathOrLoc = (
-  pathOrLoc: string | Location,
+  pathOrLoc: string | LocationInput,
   from: Location,
+  state: unknown,
 ): Location => {
-  if (typeof pathOrLoc === "string") return parsePath(pathOrLoc, from);
-  return pathOrLoc;
+  const nextState = resolveState(pathOrLoc, state);
+  if (typeof pathOrLoc === "string") {
+    return { ...parsePath(pathOrLoc, from), state: nextState };
+  }
+  return {
+    pathname: pathOrLoc.pathname,
+    search: pathOrLoc.search,
+    hash: pathOrLoc.hash,
+    state: nextState,
+  };
 };
 
 export class MemoryHistory implements History {
   history: Location[] = [DEFAULT_LOCATION];
   index = 0;
+  scrollRestoration: ScrollRestoration = "auto";
 
-  get location() {
+  get location(): Location {
     return this.history[this.index] ?? DEFAULT_LOCATION;
+  }
+
+  get length(): number {
+    return this.history.length;
   }
 
   private observers = new Set<(location: Location) => void>();
@@ -43,8 +69,8 @@ export class MemoryHistory implements History {
    * Like a browser, observers are notified when `go()` changes the location,
    * but not on `push()` or `replace()`. Unlike a browser, this is synchronous.
    */
-  go(offset: number): void {
-    const desired = this.index + offset;
+  go(delta = 0): void {
+    const desired = this.index + delta;
     const index = Math.max(0, Math.min(this.history.length - 1, desired));
     if (index === this.index) return;
     this.index = index;
@@ -54,14 +80,24 @@ export class MemoryHistory implements History {
     });
   }
 
-  push(pathOrLoc: string | Location): void {
+  back(): void {
+    this.go(-1);
+  }
+
+  forward(): void {
+    this.go(1);
+  }
+
+  push(pathOrLoc: string | LocationInput, state?: unknown): void {
+    // first, because it throws if the path is invalid or the state can't be cloned
+    const location = parsePathOrLoc(pathOrLoc, this.location, state);
     this.history.splice(this.index + 1);
-    this.history.push(parsePathOrLoc(pathOrLoc, this.location));
+    this.history.push(location);
     this.index = this.history.length - 1;
   }
 
-  replace(pathOrLoc: string | Location): void {
-    this.history[this.index] = parsePathOrLoc(pathOrLoc, this.location);
+  replace(pathOrLoc: string | LocationInput, state?: unknown): void {
+    this.history[this.index] = parsePathOrLoc(pathOrLoc, this.location, state);
   }
 
   observe(handler: (location: Location) => void): () => void {

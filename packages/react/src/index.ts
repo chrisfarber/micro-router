@@ -1,6 +1,7 @@
-export type { INavigator } from "./navigator";
+export type { INavigator, NavigateOpts } from "./navigator";
 export { Navigator } from "./navigator";
 
+export type { NavigatorProviderProps } from "./provider";
 export { NavigatorProvider, useNavigator } from "./provider";
 
 export type { PathMatchOpts } from "./hooks";
